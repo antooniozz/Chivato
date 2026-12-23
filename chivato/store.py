@@ -1,0 +1,126 @@
+"""La memoria de Chivato: último escaneo, zonas elegidas y avisos descartados.
+
+Guarda rutas, líneas y tipos de clave. Nunca la clave, ni entera, ni en parte, ni cifrada.
+"""
+
+import json
+import os
+from datetime import datetime
+from pathlib import Path
+
+from .rules import EN_SU_SITIO, REVISAR, URGENTE
+from .scanner import Finding, Result
+
+
+def data_dir() -> Path:
+    return Path(os.environ.get("CHIVATO_HOME") or Path.home() / ".chivato")
+
+
+class Store:
+    def __init__(self, folder: Path | None = None):
+        self.folder = folder or data_dir()
+        self.file = self.folder / "memoria.json"
+        self.data = {"last": None, "known": [], "scanned": [], "ignored": {}, "selected": None, "folders": []}
+        self.recovered = False
+        try:
+            loaded = json.loads(self.file.read_text("utf-8"))
+            for f in loaded.get("known", []):
+                Finding(**f)
+            self.data.update(loaded)
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError, TypeError, AttributeError):
+            self.recovered = True
+
+    def save(self) -> None:
+        self.folder.mkdir(parents=True, exist_ok=True)
+        tmp = self.file.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.data, ensure_ascii=False, indent=1), "utf-8")
+        os.replace(tmp, self.file)
+
+    @property
+    def last(self) -> dict | None:
+        return self.data["last"]
+
+    def findings(self) -> list[Finding]:
+        """Avisos conocidos que no se han descartado."""
+        return [f for f in map(lambda d: Finding(**d), self.data["known"]) if not self.is_ignored(f)]
+
+    def is_ignored(self, f: Finding) -> bool:
+        # Si en el mismo archivo aparecen más claves que cuando se descartó, vuelve a avisar.
+        return f.count <= self.data["ignored"].get(f.id, 0)
+
+    def ignore(self, f: Finding) -> None:
+        self.data["ignored"][f.id] = f.count
+        self.save()
+
+    def restore_ignored(self) -> None:
+        self.data["ignored"] = {}
+        self.save()
+
+    def record(self, result: Result, now: datetime | None = None) -> dict:
+        """Compara con lo anterior y lo guarda. Lo que no se ha podido mirar no cuenta como resuelto."""
+        known = {f.id: f for f in (Finding(**d) for d in self.data["known"])}
+        current = {f.id: f for f in result.findings}
+        checked = set(result.areas) - set(result.failed_areas)
+        before = set(self.data["scanned"])
+
+        def gone(f: Finding) -> bool:
+            path = f.path.lower()
+            return f.area in checked and not any(path == u or path.startswith(u.rstrip("\\/") + os.sep)
+                                                 for u in result.unreadable)
+
+        missing = {i: f for i, f in known.items() if i not in current}
+        resolved = [f for f in missing.values() if gone(f)]
+        kept = [f for f in missing.values() if not gone(f)]
+        new = [i for i, f in current.items() if i not in known and f.area in before]
+
+        merged = list(current.values()) + kept
+        order = {URGENTE: 0, REVISAR: 1, EN_SU_SITIO: 2}
+        merged.sort(key=lambda f: (order[f.severity], f.path.lower()))
+        self.data["known"] = [f.to_dict() for f in merged]
+        self.data["scanned"] = sorted(before | checked)
+        self.data["last"] = {
+            "when": (now or datetime.now()).isoformat(timespec="seconds"),
+            "files": result.files,
+            "new": new,
+            "resolved": len([f for f in resolved if not self.is_ignored(f)]),
+            "unreadable": len(result.unreadable),
+            "too_big": result.too_big,
+            "cloud_only": result.cloud_only,
+            "failed": result.failed_areas,
+        }
+        self.save()
+        return self.data["last"]
+
+
+def counts(findings: list[Finding]) -> dict[str, int]:
+    out = {URGENTE: 0, REVISAR: 0, EN_SU_SITIO: 0}
+    for f in findings:
+        out[f.severity] += 1
+    return out
+
+
+def ago(iso: str, now: datetime | None = None) -> str:
+    seconds = ((now or datetime.now()) - datetime.fromisoformat(iso)).total_seconds()
+    if seconds < 90:
+        return "hace un momento"
+    for size, one, many in ((86400, "día", "días"), (3600, "hora", "horas"), (60, "minuto", "minutos")):
+        if seconds >= size:
+            n = int(seconds // size)
+            return f"hace {n} {one if n == 1 else many}"
+    return "hace un momento"
+
+
+def coverage_note(last: dict) -> str:
+    """Dice con claridad qué se ha quedado sin mirar."""
+    parts = []
+    if last["failed"]:
+        parts.append("alguna zona no estaba disponible")
+    if last["unreadable"]:
+        parts.append(f"{last['unreadable']} sin permiso de lectura")
+    if last["too_big"]:
+        parts.append(f"{last['too_big']} demasiado grandes")
+    if last["cloud_only"]:
+        parts.append(f"{last['cloud_only']} que solo están en la nube")
+    return "Sin mirar: " + ", ".join(parts) + "." if parts else ""

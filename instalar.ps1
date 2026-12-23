@@ -1,0 +1,20 @@
+﻿# Hace que el comando "chivato" funcione desde cualquier PowerShell de este usuario.
+# Para quitarlo: .\instalar.ps1 -Quitar
+param([switch]$Quitar, [string]$Clave = 'Environment')
+$ErrorActionPreference = 'Stop'
+$bin = Join-Path $PSScriptRoot 'bin'
+if (-not $Quitar -and -not (Get-Command pythonw -ErrorAction SilentlyContinue)) { throw 'Falta Python 3.12 o superior.' }
+
+$reg = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($Clave)
+# Sin expandir, para conservar entradas como %USERPROFILE%\...
+$actual = [string]$reg.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+$rutas = @($actual -split ';' | Where-Object { $_ -and $_ -ne $bin })
+if (-not $Quitar) { $rutas += $bin }
+$reg.SetValue('Path', ($rutas -join ';'), 'ExpandString')
+$reg.Close()
+
+if ($Clave -eq 'Environment') {
+    [Environment]::SetEnvironmentVariable('CHIVATO_AVISO', $null, 'User')  # avisa a Windows del cambio
+    $env:Path = (@($env:Path -split ';' | Where-Object { $_ -and $_ -ne $bin }) + $(if (-not $Quitar) { $bin })) -join ';'
+}
+if ($Quitar) { 'Comando quitado.' } else { 'Listo. Escribe: chivato' }
