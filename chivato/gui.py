@@ -16,13 +16,13 @@ from datetime import date
 from tkinter import filedialog, messagebox, ttk
 
 from . import scanner
-from . import arreglar, comprobar, papelera, paquetes
+from . import arreglar, comprobar, freno, papelera, paquetes, vigilar
 from .lista import AlertList
 from .pista import has_hint, hints
 from .report import export_text, where, write_report
 from .rules import EN_SU_SITIO, GUIDES, REVISAR, URGENTE, reason
 from .scanner import Area, Finding, Scanner
-from .store import Store, ago, counts, coverage_note
+from .store import Store, ago, counts, coverage_note, data_dir
 from .theme import BG, CARD, FONT, LEVELS, LINE, MAIN, MUTED, TEXT, Theme
 
 
@@ -212,12 +212,16 @@ class App(tk.Tk):
             self.label(card, f"Última búsqueda: {ago(last['when'])}", 11, bold=True, bg=CARD)
             self.label(card, f"{plural(c[URGENTE], 'urgente')}, {c[REVISAR]} por revisar y {c[EN_SU_SITIO]} en su sitio.",
                        10, MUTED, bg=CARD)
-            self.button(card, "Ver los avisos", self.show_results, "CardSoft.TButton", anchor="w", pady=(self.px(8), 0))
+            row = tk.Frame(card, bg=CARD)
+            row.pack(fill="x", pady=(self.px(8), 0))
+            self.button(row, "Ver los avisos", self.show_results, "CardSoft.TButton", side="left")
+            self.button(row, "Protección automática", self.show_guards, "CardSoft.TButton", side="left", padx=self.px(8))
         else:
             self.label(card, "Es tu primera vez", 11, bold=True, bg=CARD)
             self.label(card, "Los programas usan claves para entrar en tus cuentas, y a veces quedan copias en archivos "
                              "que ya no recuerdas. No hace falta saber de informática: te lo explico paso a paso.",
                        10, MUTED, bg=CARD)
+            self.button(card, "Protección automática", self.show_guards, "CardSoft.TButton", anchor="w", pady=(self.px(8), 0))
 
         self.options = self.card(self.body)
         if self.areas is None:
@@ -329,6 +333,60 @@ class App(tk.Tk):
             self.store.data["folders"].append(path)
         self.checks[area.key] = tk.BooleanVar(self, True)
         self._draw_areas()
+
+    # --- protección automática --------------------------------------------
+    def show_guards(self) -> None:
+        self.open("guards")
+        self.button(self.body, "Volver al inicio", self.show_start, side="bottom", anchor="w")
+        self.header("Protección automática", "Para no tener que acordarte de mí. Tú decides qué se activa.")
+        self.guards = {}
+        for name, title, text in (
+                ("vigilar", "Revisión semanal", "Los lunes a las 12:00, o cuando vuelvas a encender el PC, busco en los mismos sitios que la "
+                                                "última vez. Va en segundo plano y solo te aviso si hay algo nuevo."),
+                ("freno", "Freno en Git", "Si vas a guardar en Git un archivo con una clave, lo paro y te digo en qué línea está. "
+                                          "Vale para todos tus proyectos de Windows y no cambia nada dentro de ellos.")):
+            card = self.card(self.body, pady=(self.px(14), 0))
+            self.label(card, title, 12, bold=True, bg=CARD)
+            state = self.label(card, "Mirando si está activado...", 10, MUTED, bg=CARD)
+            self.label(card, text, 10, bg=CARD, pady=(self.px(6), 0))
+            button = self.button(card, "Activar", lambda n=name: self._switch(n), "CardSoft.TButton", anchor="w", pady=(self.px(10), 0))
+            button.state(["disabled"])
+            self.guards[name] = [state, button, None]
+        self._look_guards()
+
+    def _look_guards(self) -> None:
+        # Preguntar a Windows y a Git tarda un poco: en otro hilo.
+        def show(found) -> None:
+            if self.screen != "guards":
+                return
+            for name, on in zip(("vigilar", "freno"), found if len(found) == 2 else (None, None)):
+                state, button, _ = self.guards[name]
+                self.guards[name][2] = on
+                state.set("●  Activado" if on else "No he podido comprobarlo" if on is None else "Apagado")
+                state.configure(fg=LEVELS[EN_SU_SITIO][2] if on else MUTED)
+                button.configure(text="Quitar" if on else "Activar")
+                button.state(["disabled" if on is None else "!disabled"])
+        self._in_background(lambda: [vigilar.active(), freno.active()], show)
+
+    def _switch(self, name: str) -> None:
+        guard, on = {"vigilar": vigilar, "freno": freno}[name], self.guards[name][2]
+        if not on:
+            if name == "vigilar" and not self.store.last:
+                messagebox.showinfo("Chivato", "Haz antes una primera búsqueda, para saber qué es nuevo y qué no.", parent=self)
+                return
+            if name == "freno" and not freno.supported():
+                messagebox.showinfo("Chivato", "Hace falta tener instalada una versión reciente de Git. Actualízalo y vuelve a intentarlo.",
+                                    parent=self)
+                return
+            ask = {"vigilar": "Voy a añadir una tarea a Windows que me abra una vez a la semana, sin permisos especiales.",
+                   "freno": "Voy a añadir a la configuración general de Git una línea para que me pregunte antes de cada guardado."}[name]
+            if not messagebox.askyesno("Chivato", ask + "\n\nPuedes quitarlo aquí cuando quieras. ¿Lo activo?", default="no", parent=self):
+                return
+        try:
+            guard.remove() if on else guard.install()
+        except (OSError, subprocess.SubprocessError):
+            messagebox.showwarning("Chivato", "No he podido cambiarlo. Puede que tu empresa o el antivirus lo impidan.", parent=self)
+        self._look_guards()
 
     # --- búsqueda ---------------------------------------------------------
     def begin(self) -> None:
@@ -677,7 +735,7 @@ class App(tk.Tk):
             subprocess.Popen(["xdg-open", str(path)])
 
 
-def main() -> None:
+def prepare() -> None:
     if sys.platform == "win32":
         import ctypes
         try:
@@ -685,4 +743,14 @@ def main() -> None:
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Chivato")  # icono propio en la barra
         except OSError:
             pass
-    App().mainloop()
+
+
+def main(results: bool = False) -> None:
+    prepare()
+    turn = vigilar.Turn(data_dir())  # mientras la ventana esté abierta, la revisión semanal espera para guardar
+    turn.take(3)
+    app = App()
+    if results and app.store.last:
+        app.show_results()
+    app.mainloop()
+    turn.close()

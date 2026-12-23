@@ -17,4 +17,10 @@ if ($Clave -eq 'Environment') {
     [Environment]::SetEnvironmentVariable('CHIVATO_AVISO', $null, 'User')  # avisa a Windows del cambio
     $env:Path = (@($env:Path -split ';' | Where-Object { $_ -and $_ -ne $bin }) + $(if (-not $Quitar) { $bin })) -join ';'
 }
+if ($Quitar -and $Clave -eq 'Environment') {
+    # También la protección automática, si estaba activada.
+    $ErrorActionPreference = 'Continue'
+    cmd /c 'schtasks /delete /tn "Chivato semanal" /f >nul 2>&1'
+    cmd /c 'git config --global --remove-section hook.chivato >nul 2>&1'
+}
 if ($Quitar) { 'Comando quitado.' } else { 'Listo. Escribe: chivato' }

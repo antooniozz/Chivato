@@ -2,20 +2,16 @@
 
 La lista se descarga entera y se compara aquí: nadie se entera de qué hay instalado. Solo se descarga si se pide.
 De los paquetes solo se leen nombres y versiones; nunca se ejecuta nada suyo.
+
+Lo que tarda en cargar se importa donde se usa: el freno de Git arranca Chivato en cada guardado.
 """
 
 import json
-import multiprocessing as mp
 import os
 import queue
 import re
-import sqlite3
-import ssl
 import sys
 import time
-import tomllib
-import urllib.request
-import zipfile
 from contextlib import closing
 from datetime import date
 from pathlib import Path
@@ -96,6 +92,7 @@ def read_lock(path: str) -> set[tuple[str, str, str]]:
     if name == "bun.lock":
         return {("npm", *m) for m in re.findall(r'(?m)^\s+"[^"]+": \["((?:@[^/"]+/)?[^@"/]+)@(\d[^"]*)"', text)}
     if name in ("poetry.lock", "uv.lock"):
+        import tomllib
         return {("PyPI", p.get("name", ""), p.get("version", "")) for p in tomllib.loads(text).get("package", [])}
     if name == "pipfile.lock":
         data = json.loads(text)
@@ -217,6 +214,7 @@ def clean_name(origin: str, name: str) -> str:
 
 
 def _open(file: str):
+    import sqlite3
     return closing(sqlite3.connect(Path(file).resolve().as_uri() + "?mode=ro", uri=True))
 
 
@@ -238,6 +236,7 @@ def bad_ones(packages: set, file: str) -> list[tuple[str, str, str, str, str]]:
 
 def info(folder) -> tuple[date, int] | None:
     """Fecha y tamaño de la lista descargada."""
+    import sqlite3
     try:
         with _open(os.path.join(folder, FILE)) as db:
             when, total = db.execute("SELECT day, total FROM info").fetchone()
@@ -247,13 +246,15 @@ def info(folder) -> tuple[date, int] | None:
 
 
 # --- descargar ----------------------------------------------------------------
-class _Stay(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args):
-        return None
-
-
 def _fetch(url: str, file: Path, tell=lambda part: None) -> None:
-    opener = urllib.request.build_opener(_Stay, urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+    import ssl
+    import urllib.request
+
+    class Stay(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *args):
+            return None
+
+    opener = urllib.request.build_opener(Stay, urllib.request.HTTPSHandler(context=ssl.create_default_context()))
     with opener.open(urllib.request.Request(url, headers={"User-Agent": "Chivato"}), timeout=30) as answer, open(file, "wb") as out:
         total, done = int(answer.headers.get("Content-Length") or 0), 0
         while chunk := answer.read(2 ** 18):
@@ -268,6 +269,7 @@ def _fetch(url: str, file: Path, tell=lambda part: None) -> None:
 
 
 def _records(file: Path, origin: str, tell=lambda part: None):
+    import zipfile
     with zipfile.ZipFile(file) as z:
         members = [m for m in z.infolist() if m.filename.startswith("MAL-") and m.file_size < _MAX_RECORD]
         for n, member in enumerate(members):
@@ -307,6 +309,7 @@ def _shops(microsoft: str, removed: str, open_vsx: str):
 
 def build(folder: Path, tell=lambda text: None, fetch=None) -> None:
     """Descarga las listas y se queda solo con nombres y versiones. Si algo falla, la lista anterior no se toca."""
+    import sqlite3
     fetch = fetch or _fetch
     folder.mkdir(parents=True, exist_ok=True)
     download, new = folder / "descarga.tmp", folder / "lista.tmp"
@@ -369,6 +372,7 @@ class Download:
     """La descarga, en un proceso aparte para que la ventana no dé tirones."""
 
     def __init__(self, folder):
+        import multiprocessing as mp
         ctx = mp.get_context("spawn")
         self.folder, self.out, self.text = Path(folder), ctx.Queue(), "Empezando"
         self.process = ctx.Process(target=_work, args=(str(folder), self.out), daemon=True)

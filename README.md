@@ -32,7 +32,7 @@ cd C:\ruta\a\Chivato
 .\instalar.ps1
 ```
 
-El instalador solo añade la carpeta `bin` a tu PATH; `.\instalar.ps1 -Quitar` lo deshace.
+El instalador solo añade la carpeta `bin` a tu PATH; `.\instalar.ps1 -Quitar` lo deshace y quita la protección automática.
 
 ## Qué analiza
 
@@ -92,6 +92,29 @@ claves que están en su sitio.
 
 **Borrar no anula.** Si una clave ha estado a la vista, lo único seguro es anularla en su servicio y crear otra.
 
+## Protección automática
+
+Está apagada hasta que la actives en **Protección automática**, y se quita desde el mismo sitio.
+
+**Revisión semanal.** Los lunes a las 12:00, o cuando vuelvas a encender el PC, busca en los mismos sitios que la última vez.
+Solo avisa si hay algo nuevo, sin quitarte el teclado y sin salir encima de un juego o una presentación.
+
+![Aviso pequeño en la esquina con dos botones: ver los avisos o ahora no](docs/img/aviso.png)
+
+**Freno en Git.** Antes de cada guardado (`git commit`) mira lo que va a entrar. Si hay una clave nueva, lo para y dice el archivo
+y la línea, sin enseñarla:
+
+```text
+Chivato ha parado este guardado: parece que lleva claves.
+
+  src/config.py, línea 12: Token de acceso
+```
+
+- Si la clave es inventada, escribe `chivato: permitir` en un comentario de esa línea. Para saltártelo una vez: `git commit --no-verify`.
+- Funciona a la vez que los controles propios de cada proyecto y no cambia nada dentro de ellos.
+- Si Chivato falla o ya no está, el guardado sigue adelante.
+- Añade unas dos o tres décimas de segundo a un guardado normal.
+
 ## Qué no hace
 
 - **No lee** PDF, imágenes, RAR, 7z, comprimidos con contraseña, bases de datos (SQLite incluida) ni documentos antiguos de Office (`.doc`, `.xls`).
@@ -107,6 +130,9 @@ claves que están en su sitio.
 - **No revisa** los mensajes de los commits, los repositorios que no están en tu PC ni los servicios en la nube.
 - **No es un antivirus:** no analiza lo que hacen los programas ni sabe si alguien ha copiado ya una clave. De los paquetes y
   extensiones solo compara nombre y versión con las denuncias públicas, así que no ve los maliciosos que nadie ha denunciado.
+- **El freno no cubre** el Git de Ubuntu, los archivos de más de 2 MB ni las claves que ya estaban guardadas. Necesita una versión
+  reciente de Git.
+- **La revisión semanal** no empieza si el portátil va con batería ni enciende Ubuntu si está apagado.
 - **No desinstala** paquetes ni extensiones, ni busca los que tienen fallos de seguridad sin ser maliciosos.
 - **Puede equivocarse.** Que no encuentre nada no garantiza que no haya nada, y algún aviso puede ser un ejemplo.
 
@@ -160,7 +186,8 @@ Python y Tkinter, sin dependencias.
 | `rules.py` | Qué se busca, cómo se descartan los falsos avisos y cómo se explica |
 | `historial.py`, `papelera.py`, `contenido.py` | Git, papelera, comprimidos y documentos |
 | `huecos.py` | Navegadores, programas, puertos y ajustes |
-| `arreglar.py` | Lo único que cambia algo en el PC |
+| `arreglar.py` | Lo único que borra o cambia tus archivos |
+| `freno.py`, `vigilar.py` | Freno en Git y revisión semanal |
 | `paquetes.py` | Paquetes y extensiones, y la descarga de la lista |
 | `comprobar.py` | Lo único que envía una clave por internet, si se lo pides |
 | `gui.py`, `lista.py`, `theme.py`, `report.py`, `store.py` | Ventana, acordeones, aspecto, informe y memoria |

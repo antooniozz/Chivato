@@ -106,6 +106,28 @@ class Window(unittest.TestCase):
             self.wait(lambda: self.app.download is None)
             box.showwarning.assert_called_once()
 
+    def test_guards_need_permission(self):
+        for name in ("vigilar", "freno"):
+            on = []
+            with mock.patch("chivato.gui.messagebox") as box, mock.patch.object(gui.freno, "supported", lambda: True), \
+                    mock.patch.object(gui.vigilar, "active", lambda: bool(on)), mock.patch.object(gui.freno, "active", lambda: bool(on)), \
+                    mock.patch.object(getattr(gui, name), "install", lambda: on.append(1)), \
+                    mock.patch.object(getattr(gui, name), "remove", on.clear):
+                self.app.store.data["last"] = {"when": "2026-01-01T00:00:00"}
+                self.app.show_guards()
+                self.wait(lambda: self.app.guards[name][2] is not None)
+                box.askyesno.return_value = False
+                self.app._switch(name)
+                self.assertEqual([], on)
+                box.askyesno.return_value = True
+                self.app._switch(name)
+                self.wait(lambda: self.app.guards[name][2])
+                self.assertEqual("Quitar", str(self.app.guards[name][1].cget("text")))
+                self.app._switch(name)
+                self.wait(lambda: not self.app.guards[name][2])
+                self.assertEqual([], on)
+        self.app.store.data["last"] = None
+
     def test_finding_does_not_change_screen(self):
         self.scan.result.findings.append(finding("a.txt"))
         self.pause()
