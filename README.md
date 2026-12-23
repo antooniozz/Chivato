@@ -49,6 +49,7 @@ El instalador solo añade la carpeta `bin` a tu PATH; `.\instalar.ps1 -Quitar` l
 | **Otros programas** | Contraseñas mal protegidas en DBeaver, FileZilla, WinSCP, Escritorio remoto, mRemoteNG y rclone; claves de GitHub CLI, Google Cloud, NuGet, pip y Composer; sesiones abiertas en Discord, Telegram, Slack, Signal y Steam |
 | **Carteras y cuentas** | Frases de recuperación y archivos de carteras de criptomonedas, códigos de recuperación de cuentas y redes wifi exportadas |
 | **Windows** | Disco sin cifrar, escritorio remoto activado, protecciones apagadas (control de cuentas, SMB 1), portapapeles en la nube, inicio de sesión automático, contraseñas de instalación, carpetas compartidas y servicios abiertos a la red |
+| **Paquetes y extensiones** | Paquetes de npm y Python (los que pide cada proyecto y los instalados) y extensiones de VS Code, Cursor, Windsurf o Antigravity denunciados como maliciosos. Necesita descargar antes la lista |
 | **Arranques automáticos** | Proyectos que ejecutan un comando solo con abrirlos en VS Code, Claude Code o Gemini, un truco de los gusanos de npm de 2026 |
 | **Ajustes peligrosos** | Git, SSH, npm o curl configurados para no comprobar el servidor o guardar claves sin cifrar |
 | **Ubuntu (WSL)** | Las carpetas personales de cada distribución, con sus proyectos |
@@ -83,6 +84,7 @@ Siempre aviso por aviso y después de confirmarlo:
 | **Cerrar mis sesiones** | Borra las cookies del navegador, sin perder marcadores ni contraseñas |
 | **Borrar perfil** | Manda a la papelera un perfil de navegador olvidado |
 | **Anular en…** | Abre la página del servicio donde se anula la clave |
+| **Ver la denuncia** | Abre la ficha pública del paquete malicioso |
 | **¿Sigue activa?** | Pregunta a GitHub, GitLab, Slack, OpenAI, Anthropic, Groq, Hugging Face, Stripe, SendGrid, npm o DigitalOcean si la clave aún funciona |
 
 Antes de tocar un archivo, Chivato lo lee otra vez: si la clave ya no está, no hace nada. No ofrece borrar código ni las
@@ -103,13 +105,18 @@ claves que están en su sitio.
 - **No limpia el historial de Git.** Reescribirlo afecta a todo el equipo, así que te explica cómo hacerlo.
 - **No quita extensiones, puertos ni ajustes** por su cuenta: te dice dónde se cambian y, en algunos, abre esa página de Windows.
 - **No revisa** los mensajes de los commits, los repositorios que no están en tu PC ni los servicios en la nube.
-- **No es un antivirus:** no detecta virus ni sabe si alguien ha copiado ya una clave.
+- **No es un antivirus:** no analiza lo que hacen los programas ni sabe si alguien ha copiado ya una clave. De los paquetes y
+  extensiones solo compara nombre y versión con las denuncias públicas, así que no ve los maliciosos que nadie ha denunciado.
+- **No desinstala** paquetes ni extensiones, ni busca los que tienen fallos de seguridad sin ser maliciosos.
 - **Puede equivocarse.** Que no encuentre nada no garantiza que no haya nada, y algún aviso puede ser un ejemplo.
 
 ## Privacidad
 
-- **No usa internet para buscar.** Solo se conecta si pulsas y confirmas **¿Sigue activa?**, y envía esa clave únicamente a
-  la web oficial de su servicio. **Anular en…** abre tu navegador sin enviar la clave.
+- **No usa internet para buscar.** Solo se conecta si pulsas y confirmas uno de estos dos botones:
+  - **¿Sigue activa?** envía esa clave únicamente a la web oficial de su servicio.
+  - **Descargar la lista** baja las denuncias públicas (unos 250 MB, que se quedan en unos 25). La comparación se hace en tu PC:
+    nadie se entera de qué tienes instalado.
+- **Anular en…** abre tu navegador sin enviar la clave.
 - **Nunca guarda una clave** ni la incluye en el informe o el JSON. Al abrir un aviso enseña solo unos pocos caracteres para
   que la reconozcas, y únicamente en pantalla.
 - **Qué recuerda:** en `%USERPROFILE%\.chivato` quedan rutas, líneas, nombres de variables, tipos de aviso y huellas de los
@@ -137,6 +144,12 @@ motivo y la guía de cada aviso.
 Medido a la vez, con el PC ocupado en otras cosas y los archivos ya en la memoria del sistema. La primera búsqueda de un PC
 entero tarda más, sobre todo si hay muchos proyectos con historial.
 
+## De dónde sale la lista
+
+[OSV](https://osv.dev) reúne las denuncias de paquetes de [OpenSSF](https://github.com/ossf/malicious-packages); las extensiones
+salen de las listas de Microsoft y [Open VSX](https://github.com/open-vsx/publish-extensions). A veces se equivocan y retiran una
+denuncia, por eso estos avisos salen como «Por revisar». Conviene actualizar la lista una vez al mes.
+
 ## Cómo está hecho
 
 Python y Tkinter, sin dependencias.
@@ -148,7 +161,8 @@ Python y Tkinter, sin dependencias.
 | `historial.py`, `papelera.py`, `contenido.py` | Git, papelera, comprimidos y documentos |
 | `huecos.py` | Navegadores, programas, puertos y ajustes |
 | `arreglar.py` | Lo único que cambia algo en el PC |
-| `comprobar.py` | Lo único que usa internet |
+| `paquetes.py` | Paquetes y extensiones, y la descarga de la lista |
+| `comprobar.py` | Lo único que envía una clave por internet, si se lo pides |
 | `gui.py`, `lista.py`, `theme.py`, `report.py`, `store.py` | Ventana, acordeones, aspecto, informe y memoria |
 
 ## Pruebas
@@ -157,4 +171,4 @@ Python y Tkinter, sin dependencias.
 python -m unittest discover tests
 ```
 
-Usan archivos y claves inventados en carpetas temporales. No tocan tu papelera ni tus archivos.
+Usan archivos, claves y listas inventados en carpetas temporales. No usan internet ni tocan tu papelera o tus archivos.

@@ -21,7 +21,7 @@ from chivato.store import Store
 class SlowScanner:
     """Encuentra lo que la prueba le diga y no termina hasta que se lo piden."""
 
-    def __init__(self, progress, cancel, clean_file=None):
+    def __init__(self, progress, cancel, clean_file=None, bad_list=None):
         self.result, self.cancel, self.finish = Result(files=10), cancel, threading.Event()
 
     def run(self, areas):
@@ -75,6 +75,36 @@ class Window(unittest.TestCase):
     def pause(self, seconds=.7):
         end = time.monotonic() + seconds
         self.wait(lambda: time.monotonic() > end)
+
+    def test_list_is_downloaded_only_with_permission(self):
+        made = []
+
+        class Fake:
+            text, result, cancelled = "Descargando npm: 10%", "", False
+
+            def __init__(self, folder):
+                made.append(self)
+
+            def state(self):
+                return self.result
+
+            def cancel(self):
+                self.cancelled = True
+
+        self.app.show_start()
+        with mock.patch("chivato.gui.paquetes.Download", Fake), mock.patch("chivato.gui.messagebox") as box:
+            box.askyesno.return_value = False
+            self.app._get_list()
+            self.assertEqual([], made)
+            box.askyesno.return_value = True
+            self.app._get_list()
+            self.assertIn("10%", self.app.list_text.get("1.0", "end"))
+            self.app._get_list()  # el mismo botón cancela
+            self.assertTrue(made[0].cancelled)
+            self.app._get_list()
+            made[1].result = "error"
+            self.wait(lambda: self.app.download is None)
+            box.showwarning.assert_called_once()
 
     def test_finding_does_not_change_screen(self):
         self.scan.result.findings.append(finding("a.txt"))

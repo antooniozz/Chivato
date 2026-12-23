@@ -12,17 +12,18 @@ import threading
 import time
 import tkinter as tk
 import webbrowser
+from datetime import date
 from tkinter import filedialog, messagebox, ttk
 
 from . import scanner
-from . import arreglar, comprobar, papelera
+from . import arreglar, comprobar, papelera, paquetes
 from .lista import AlertList
 from .pista import has_hint, hints
 from .report import export_text, where, write_report
 from .rules import EN_SU_SITIO, GUIDES, REVISAR, URGENTE, reason
 from .scanner import Area, Finding, Scanner
 from .store import Store, ago, counts, coverage_note
-from .theme import BG, CARD, FONT, LEVELS, MAIN, MUTED, TEXT, Theme
+from .theme import BG, CARD, FONT, LEVELS, LINE, MAIN, MUTED, TEXT, Theme
 
 
 def plural(n: int, word: str) -> str:
@@ -142,6 +143,7 @@ class App(tk.Tk):
         self.scan: Scanner | None = None  # solo mientras hay una búsqueda en marcha
         self.level: str | None = None
         self.findings: list[Finding] = []
+        self.download: paquetes.Download | None = None
         self.opened: dict[str, set[str]] = {}  # acordeones abiertos en cada gravedad
         self.protocol("WM_DELETE_WINDOW", self._close)
         self.show_start()
@@ -187,6 +189,8 @@ class App(tk.Tk):
 
     def _close(self) -> None:
         self.cancel.set()
+        if self.download:
+            self.download.cancel()
         for job in self.tk.splitlist(self.tk.call("after", "info")):
             self.tk.call("after", "cancel", job)
         self.destroy()
@@ -261,10 +265,58 @@ class App(tk.Tk):
             ttk.Checkbutton(self.options, text=a.label, variable=self.checks[a.key]).pack(anchor="w", pady=(self.px(7), 0))
             self.label(self.options, shorten(a.hint, 56), 9, MUTED, bg=CARD, padx=(self.px(29), 0))
         self.button(self.options, "Añadir otra carpeta", self._add_folder, "CardSoft.TButton", anchor="w", pady=(self.px(10), 0))
+        tk.Frame(self.options, bg=LINE, height=1).pack(fill="x", pady=(self.px(12), self.px(8)))
+        self.list_text = self.label(self.options, " ", 9, MUTED, bg=CARD)
+        self.list_button = self.button(self.options, " ", self._get_list, "CardSoft.TButton", anchor="w", pady=(self.px(6), 0))
+        self._draw_list()
         self.update_idletasks()
         need = min(self.winfo_reqheight(), self.winfo_screenheight() - self.px(90))
         if need > self.winfo_height() > 1:
             self.geometry(f"{self.winfo_width()}x{need}")
+
+    def _draw_list(self) -> None:
+        """La lista de paquetes maliciosos: si está, de cuándo es y cómo va la descarga."""
+        if self.screen != "start" or not self.areas or not self.list_text.winfo_exists():
+            return
+        known = paquetes.info(self.store.folder)
+        if self.download:
+            text, button = f"Lista de paquetes maliciosos. {self.download.text}", "Cancelar la descarga"
+        elif known:
+            days = (date.today() - known[0]).days
+            text = f"Compruebo paquetes y extensiones con la lista del {known[0]:%d/%m/%Y}."
+            text += " Conviene actualizarla." if days > paquetes.OLD else ""
+            button = "Actualizar la lista"
+        else:
+            text = "También puedo buscar paquetes de npm y Python y extensiones de tu editor denunciados como maliciosos."
+            button = "Descargar la lista"
+        self.list_text.set(text)
+        self.list_button.configure(text=button)
+
+    def _get_list(self) -> None:
+        if self.download:
+            self.download.cancel()
+            self.download = None
+        elif messagebox.askyesno("Chivato", f"Voy a descargar la lista pública de paquetes y extensiones maliciosos: {paquetes.SIZE}. Al acabar "
+                                 "me quedo solo con los nombres, que ocupan mucho menos.\n\nLa comparo aquí, en tu PC: no envío a nadie qué "
+                                 "tienes instalado.\n\n¿La descargo?", default="no", parent=self):
+            self.download = paquetes.Download(self.store.folder)
+            self.after(300, self._watch_list)
+        self._draw_list()
+
+    def _watch_list(self) -> None:
+        if not self.download:
+            return
+        state = self.download.state()
+        if state:
+            self.download = None
+            if state == "error":
+                messagebox.showwarning("Chivato", "No he podido descargar la lista. Comprueba la conexión y el espacio libre, y vuelve "
+                                       "a intentarlo. Lo demás funciona igual.", parent=self)
+            elif self.scan:
+                messagebox.showinfo("Chivato", "Ya tengo la lista. La usaré en la próxima búsqueda.", parent=self)
+        else:
+            self.after(300, self._watch_list)
+        self._draw_list()
 
     def _add_folder(self) -> None:
         path = filedialog.askdirectory(parent=self, title="Elige una carpeta")
@@ -290,7 +342,7 @@ class App(tk.Tk):
         self.cancel = threading.Event()
         self.progress = (0, 0, "")
         self.level = None
-        self.scan = Scanner(self._progress, self.cancel, self.store.clean_file)
+        self.scan = Scanner(self._progress, self.cancel, self.store.clean_file, bad_list=self.store.bad_list)
         self.show_scan()
         threading.Thread(target=self._scan, args=(self.scan, chosen), daemon=True).start()
         self.after(100, self._poll)
@@ -413,7 +465,8 @@ class App(tk.Tk):
         if not self.scan:
             last = self.store.last
             repos = f" y {plural(last['repos'], 'proyecto')} de Git" if last.get("repos") else ""
-            text = f"{plural(last['files'], 'archivo')}{repos}, {ago(last['when'])}."
+            packages = f" y {plural(last['packages'], 'paquete')}" if last.get("packages") else ""
+            text = f"{plural(last['files'], 'archivo')}{repos.replace(' y ', ', ') if packages else repos}{packages}, {ago(last['when'])}."
             if last.get("updated"):
                 text += " He mejorado mis filtros, así que esta vez no comparo con la anterior."
             if last["new"] or last["resolved"]:
@@ -549,6 +602,8 @@ class App(tk.Tk):
         if f.rule in arreglar.REVOKE:
             name, url = arreglar.REVOKE[f.rule]
             buttons.append((f"Anular en {name}", lambda: webbrowser.open(url)))
+        if f.rule == "bad_package" and f.refs:
+            buttons.append(("Ver la denuncia", lambda: webbrowser.open("https://osv.dev/vulnerability/" + f.refs[0])))
         if f.rule in arreglar.SETTINGS and sys.platform == "win32":
             buttons.append(("Abrir ajustes", lambda: os.startfile(arreglar.SETTINGS[f.rule])))
         if os.path.exists(f.path):

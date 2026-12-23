@@ -8,6 +8,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 
+from . import paquetes
 from .rules import EN_SU_SITIO, REVISAR, URGENTE
 from .scanner import Finding, Result, version
 
@@ -37,6 +38,10 @@ class Store:
     def clean_file(self) -> str:
         """Huellas de los archivos sin nada raro: si no cambian, no se vuelven a leer. No contiene rutas."""
         return str(self.folder / "sin_novedad.bin")
+
+    @property
+    def bad_list(self) -> str:
+        return str(self.folder / paquetes.FILE)
 
     def save(self) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
@@ -109,6 +114,8 @@ class Store:
             "repos": result.repos,
             "versions": result.versions,
             "no_git": result.no_git,
+            "packages": result.packages,
+            "no_list": result.no_list,
         }
         self.save()
         return self.data["last"]
@@ -143,6 +150,8 @@ def coverage_note(last: dict) -> str:
         parts.append(f"{last['too_big']} demasiado grandes")
     if last.get("no_git"):
         parts.append("el historial de los proyectos, porque no encuentro Git")
+    if last.get("no_list"):
+        parts.append("los paquetes y extensiones, porque falta descargar la lista")
     if last["cloud_only"]:
         parts.append(f"{last['cloud_only']} que solo están en la nube")
     return "Sin mirar: " + ", ".join(parts) + "." if parts else ""

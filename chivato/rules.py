@@ -259,6 +259,27 @@ GUIDES = {
         "En una red poco segura, alguien podría hacerse pasar por el servidor o leer lo que envías.",
         ("Abre el archivo y borra esa línea, salvo que sepas por qué está.", "Vuelve a probar el programa: lo normal es que funcione igual."),
     ),
+    "bad_package": Guide(
+        "Paquete denunciado como malicioso",
+        "Un paquete de npm o de Python que usa este proyecto está en la lista pública de paquetes maliciosos.",
+        "Estos paquetes suelen robar claves y sesiones en cuanto se instalan. A veces la lista se equivoca y retira la denuncia.",
+        (
+            "No ejecutes ese proyecto hasta aclararlo.",
+            "Pulsa Ver la denuncia y comprueba que habla de tu versión.",
+            "Si es cierto, quita el paquete del proyecto y borra la carpeta donde está instalado.",
+            "Pasa el antivirus y, desde otro dispositivo, cambia las claves y cierra las sesiones que tuvieras en este PC.",
+        ),
+    ),
+    "bad_extension": Guide(
+        "Extensión denunciada como maliciosa",
+        "Una extensión de tu editor está en la lista de las retiradas por peligrosas o por hacerse pasar por otra.",
+        "Una extensión puede leer tus archivos y proyectos y ejecutar programas sin avisarte.",
+        (
+            "Abre el editor, entra en Extensiones, búscala y desinstálala.",
+            "Reinicia el editor y comprueba que no ha vuelto.",
+            "Si era maliciosa, pasa el antivirus y, desde otro dispositivo, cambia las claves que tuvieras en tus proyectos.",
+        ),
+    ),
     "wallet": Guide(
         "Carteras de criptomonedas",
         "Es una cartera de criptomonedas o las palabras que permiten recuperarla.",
@@ -578,6 +599,8 @@ REASONS = {
     "nuget": "NuGet guarda aquí una contraseña sin cifrar.",
     "seed": "Hay una lista de palabras con la forma de una frase de recuperación.",
     "recovery_codes": "El nombre del archivo habla de códigos de recuperación.",
+    "bad_package": "Su nombre y su versión coinciden con una denuncia de la lista pública OSV.",
+    "bad_extension": "Su nombre coincide con el de una extensión retirada por peligrosa.",
     "wallet_file": "El nombre es el que usan los archivos de una cartera.",
     "docker": "El archivo de Docker guarda el acceso a un registro de imágenes.",
     "certificate": "La extensión del archivo es la de un certificado con clave privada.",

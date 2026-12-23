@@ -1,4 +1,4 @@
-"""¿Sigue funcionando esta clave? Es la única parte de Chivato que usa internet, y solo cuando se pulsa el botón.
+"""¿Sigue funcionando esta clave? Es lo único que envía una clave por internet, y solo cuando se pulsa el botón.
 
 La clave se envía únicamente a la web oficial de su propio servicio, con una consulta que no cambia nada. No se siguen
 redirecciones, para que no acabe en otro sitio.

@@ -22,7 +22,7 @@ from functools import lru_cache
 from hashlib import blake2b
 from pathlib import Path
 
-from . import contenido, historial, papelera, rules
+from . import contenido, historial, paquetes, papelera, rules
 from .rules import CODE, CONFIG, EN_SU_SITIO, PROSE, REVISAR, URGENTE
 
 MAX_BYTES = 5 * 1024 * 1024
@@ -126,11 +126,13 @@ class Result:
     repos: int = 0
     versions: int = 0
     no_git: bool = False
+    packages: int = 0
+    no_list: bool = False
 
 
 @dataclass
 class Task:
-    kind: str  # folder | files | env | programs | git
+    kind: str  # folder | files | env | programs | git | packages
     area: str
     folder: str = ""
     files: list = field(default_factory=list)
@@ -152,6 +154,7 @@ class Batch:
     repos: int = 0
     versions: int = 0
     no_git: bool = False
+    packages: int = 0
     failed: bool = False
     error: str = ""
 
@@ -162,7 +165,8 @@ def version() -> str:
     """Cambia cuando cambian los filtros: entonces hay que volver a mirarlo todo."""
     here = Path(__file__).parent
     return blake2b(b"".join((here / f).read_bytes() for f in
-                            ("rules.py", "scanner.py", "huecos.py", "historial.py", "contenido.py", "papelera.py")), digest_size=8).hexdigest()
+                            ("rules.py", "scanner.py", "huecos.py", "historial.py", "contenido.py", "papelera.py", "paquetes.py")),
+                   digest_size=8).hexdigest()
 
 
 def fingerprint(path: str, size: int, mtime: int) -> int:
@@ -380,8 +384,8 @@ def _settings(text: str, path: str, area: str) -> list[Finding]:
 class Worker:
     """Hace tareas sueltas. No sabe nada del resto de la búsqueda."""
 
-    def __init__(self, skip: set[str], clean: set[int]):
-        self.skip, self.clean = skip, clean
+    def __init__(self, skip: set[str], clean: set[int], bad_list: str | None = None):
+        self.skip, self.clean, self.bad_list = skip, clean, bad_list
 
     def do(self, task: Task) -> Batch:
         out = Batch(task)
@@ -392,6 +396,8 @@ class Worker:
                 self._files(task.files, task, out)
             elif task.kind == "git":
                 self._git(task, out)
+            elif task.kind == "packages":
+                self._packages(task, out)
             elif task.kind == "env":
                 self._environment(task, out)
             else:
@@ -443,11 +449,17 @@ class Worker:
                               or name == "cache" and parent in (".composer", "composer", ".yarn", "pip")
                               or name in ("plugins", "skills") and AI_DOCS.search(entry.path)):
                         out.todo.append(Task("folder", task.area, entry.path))
+                    elif self.bad_list and paquetes.is_store(name, parent):
+                        out.todo.append(Task("packages", task.area, entry.path))
                 elif stat.S_ISREG(info.st_mode):
                     if not self.skip or os.path.normcase(entry.path) not in self.skip:
                         files.append((entry.path, (info.st_size, info.st_mtime_ns, getattr(info, "st_file_attributes", 0))))
             except OSError:
                 out.unreadable.append(entry.path.lower())
+        if self.bad_list:
+            locks = [path for path, info in files if info and paquetes.is_lock(os.path.basename(path).lower())]
+            if locks:
+                out.todo.append(Task("packages", task.area, folder, locks))
         groups, size = [[]], 0
         for file in files:
             weight = min(file[1][0], MAX_BYTES) if file[1] else 0
@@ -581,6 +593,32 @@ class Worker:
             hits.setdefault(f.rule, set())
         return keep
 
+    def _packages(self, task: Task, out: Batch) -> None:
+        places = []
+        for lock in task.files:
+            try:
+                places.append((lock, paquetes.read_lock(lock)))
+            except (OSError, ValueError, AttributeError, TypeError):  # a medio escribir o con otro formato
+                out.unreadable.append(lock.lower())
+        if not task.files:
+            try:
+                places = paquetes.read_store(task.folder)
+            except (OSError, ValueError, AttributeError, TypeError):
+                out.unreadable.append(task.folder.lower())
+        for path, found in places:
+            out.packages += len(found)
+            bad = paquetes.bad_ones(found, self.bad_list)
+            if not bad:
+                continue
+            rule = "bad_extension" if bad[0][0] in ("vscode", "openvsx") else "bad_package"
+            whole = all(reach == "todas" for *_, reach in bad)
+            f = Finding(path, rule, rule, REVISAR, task.area, len(bad), [], [f"{name} {version}".strip() for _, name, version, *_ in bad][:8],
+                        reason=rules.reason(rule), refs=[ref for *_, ref, _ in bad if ref][:8])
+            f.note = "El proyecto lo pide, pero puede que no esté instalado." if task.files else "Está instalado."
+            if rule == "bad_package":
+                f.note += " La denuncia es contra todas sus versiones." if whole else " La denuncia es contra la versión que tienes."
+            out.findings.append(f)
+
     @staticmethod
     def _environment(task: Task, out: Batch) -> None:
         for name, value in user_environment().items():
@@ -621,9 +659,9 @@ def _low_priority() -> None:
     ntdll.NtSetInformationProcess(me, 33, ctypes.byref(low), 4)  # ProcessIoPriority = baja
 
 
-def _process(tasks, out, skip: set[str], clean_file: str | None) -> None:
+def _process(tasks, out, skip: set[str], clean_file: str | None, bad_list: str | None) -> None:
     _low_priority()
-    worker, alive = Worker(skip, load_clean(clean_file)), mp.parent_process().is_alive
+    worker, alive = Worker(skip, load_clean(clean_file), bad_list), mp.parent_process().is_alive
     threads = [threading.Thread(target=_loop, args=(worker, tasks, out, alive), daemon=True) for _ in range(THREADS)]
     for t in threads:
         t.start()
@@ -635,21 +673,25 @@ class Scanner:
     """Reparte el trabajo. `processes=0` lo hace todo en este proceso (para pruebas)."""
 
     def __init__(self, progress=None, cancel: threading.Event | None = None, clean_file: str | None = None,
-                 processes: int | None = None):
+                 processes: int | None = None, bad_list: str | None = None):
         self.progress = progress or (lambda files, found, where: None)
         self.cancel = cancel or threading.Event()
         self.clean_file = clean_file
+        self.bad_list = bad_list if bad_list and os.path.isfile(bad_list) else None
         self.processes = max(1, min(4, (os.cpu_count() or 4) // 4)) if processes is None else processes
         self.result = Result()
         self._logs: dict[str, Finding] = {}
 
     def run(self, areas: list[Area]) -> Result:
         r = self.result
+        r.no_list = not self.bad_list
         pending: list[Task] = []
         for area in areas:
             r.areas.append(area.key)
             if area.kind == "programs":
                 pending.append(Task("programs", area.key))
+                if self.bad_list:
+                    pending += [Task("packages", area.key, p) for p in paquetes.global_stores()]
             if area.kind == "terminal":
                 pending.append(Task("env", area.key))
             files = [(p, None) for p in area.paths if os.path.isfile(p)]
@@ -692,11 +734,11 @@ class Scanner:
         if self.processes:
             ctx = mp.get_context("spawn")
             tasks, out = ctx.Queue(), ctx.Queue()
-            crew = [ctx.Process(target=_process, args=(tasks, out, skip, self.clean_file), daemon=True)
+            crew = [ctx.Process(target=_process, args=(tasks, out, skip, self.clean_file, self.bad_list), daemon=True)
                     for _ in range(self.processes)]
         else:
             tasks, out = queue.Queue(), queue.Queue()
-            worker = Worker(skip, load_clean(self.clean_file))
+            worker = Worker(skip, load_clean(self.clean_file), self.bad_list)
             crew = [threading.Thread(target=_loop, args=(worker, tasks, out), daemon=True) for _ in range(THREADS)]
         for member in crew:
             member.start()
@@ -706,7 +748,7 @@ class Scanner:
             while (pending or busy) and not self.cancel.is_set():
                 while pending and busy < most:
                     task = pending.pop()
-                    if task.kind == "folder":
+                    if task.kind == "folder" or task.kind == "packages" and not task.files:
                         key = os.path.normcase(os.path.abspath(task.folder))
                         if key in seen:
                             continue
@@ -734,6 +776,7 @@ class Scanner:
                 r.repos += batch.repos
                 r.versions += batch.versions
                 r.no_git |= batch.no_git
+                r.packages += batch.packages
                 clean.update(batch.clean)
                 if batch.failed and batch.task.area not in r.failed_areas:
                     r.failed_areas.append(batch.task.area)
