@@ -54,6 +54,9 @@ PASSWORD_FILE = re.compile(r"(?i)passwords?|contrase(?:ñ|n)as?|(?:^|[\W_])clave
 PASSWORD_EXPORT = re.compile(
     r"(?i)^(?:bitwarden_export|lastpass_export|.*\.1pux$|(?:google |microsoft )?(?:chrome|edge|brave|firefox|opera)"
     r"[ _\-](?:passwords|contraseñas).*\.(?:csv|json)$)")
+RECOVERY = re.compile(r"(?i)(?:recovery|backup|respaldo|recuperaci[oó]n|emergencia)[ _\-]?(?:codes?|keys?|kit)|"
+                      r"(?:c[oó]digos?|claves?)[ _\-]de[ _\-](?:respaldo|recuperaci[oó]n|seguridad)|emergency[ _\-]kit")
+WALLET = re.compile(r"(?i)^(?:wallet\.dat|UTC--\d{4}-\d\d-\d\dT.*--[0-9a-f]{40})$")
 EXAMPLE_FILE = re.compile(r"(?i)\.(?:example|sample|template|dist)(?:\.|$)|\.env\.(?:ejemplo)$")
 TEST_FILE = re.compile(r"(?i)[\\/](?:tests?|__tests__|specs?|fixtures|mocks?|examples?)[\\/]|[\\/]test_[^\\/]*$|\.(?:test|spec)\.")
 AI_CHAT = re.compile(r"(?i)[\\/]\.(?:claude[\\/](?:projects|file-history|history)|codex[\\/](?:sessions|history|archived)|"
@@ -195,7 +198,8 @@ def readable(name: str) -> bool:
 # --- análisis de un archivo ---------------------------------------------------
 def is_history(path: str) -> bool:
     folder, name = os.path.split(path)
-    return name.lower() in HISTORY_NAMES or os.path.basename(folder).lower() == "psreadline"
+    return name.lower() in HISTORY_NAMES or os.path.basename(folder).lower() == "psreadline" or name.lower().startswith(
+        "powershell_transcript.")
 
 
 def _decode(data: bytes) -> str | None:
@@ -252,6 +256,7 @@ def scan_text(text: str, path: str, area: str, spy=None) -> list[Finding]:
     low = text.replace("\u0130", "i").lower()  # la única letra que cambia de tamaño y descuadraría las posiciones
     history, chat, test = is_history(path), bool(AI_CHAT.search(path)), bool(TEST_FILE.search(path))
     style = PROSE if chat or ext in PROSE_EXT else CODE if ext in CODE_EXT else CONFIG
+    invented = test and ext in CODE_EXT  # las pruebas de un programa están llenas de contraseñas de mentira
     taken: list[tuple[int, int]] = []  # siempre en orden y sin solaparse
     found: dict[str, Finding] = {}
 
@@ -287,7 +292,7 @@ def scan_text(text: str, path: str, area: str, spy=None) -> list[Finding]:
             if rule_id == "private_key":
                 if guide == "private_key" and EXPECTED.search(path) and rules.ssh_is_open(text[m.start():m.start() + 400]):
                     rule_id = guide = "ssh_open"
-            elif rules.is_placeholder(value):
+            elif rules.is_placeholder(value) or rule_id == "seed" and not rules.is_seed(value):
                 continue
             elif rule_id == "jwt":
                 line = text[text.rfind("\n", 0, m.start()) + 1:m.start()][-80:]
@@ -301,11 +306,13 @@ def scan_text(text: str, path: str, area: str, spy=None) -> list[Finding]:
                 near = bool(_LOCAL_HOST.match(text, host) or _PLAIN_HOST.match(text, host))
                 if text[max(0, m.start() - 6):m.start()] == "dotenv" or rules.is_trivial(value) and (near or test or style == PROSE):
                     continue
+                if invented:
+                    continue
                 if near or test:
                     severity = REVISAR
             add(rule_id, guide, severity, *m.span(rule.group))
 
-    if not EXAMPLE_FILE.search(name):
+    if not (EXAMPLE_FILE.search(name) or invented):
         for var, value, quoted, start, end in rules.assignments(text, low):
             if quoted and _JOINED.match(text, end):
                 continue  # `"abc" + otra`: es un trozo, no una clave entera
@@ -323,6 +330,10 @@ def _file_findings(path: str, area: str) -> list[Finding]:
         rule, severity = "certificate", REVISAR
     elif PASSWORD_EXPORT.match(name):
         rule, severity = "password_export", URGENTE
+    elif WALLET.match(name):
+        return [Finding(path, "wallet_file", "wallet", REVISAR, area, reason=rules.reason("wallet_file"))]
+    elif ext in DOC_EXT and RECOVERY.search(name) and ext != ".md":
+        rule, severity = "recovery_codes", REVISAR
     elif ext in DOC_EXT and PASSWORD_FILE.search(name):
         rule, severity = "password_file", REVISAR
     elif ext in {".sql", ".dump", ".bak"} and EXPOSED_DIR.search(path):
@@ -362,7 +373,7 @@ def _in_trash(f: Finding, path: str, before: str) -> Finding:
 
 def _settings(text: str, path: str, area: str) -> list[Finding]:
     from . import huecos
-    return huecos.settings(area, path, text)
+    return huecos.settings(area, path, text) + huecos.autorun(area, path, text)
 
 
 # --- trabajadores -------------------------------------------------------------
@@ -429,6 +440,7 @@ class Worker:
                     elif not (name in SKIP_DIRS or name == "extensions" and parent.startswith(".")
                               or name == "framework" and parent == "storage"
                               or name.startswith("python3") and parent == "lib"
+                              or name == "cache" and parent in (".composer", "composer", ".yarn", "pip")
                               or name in ("plugins", "skills") and AI_DOCS.search(entry.path)):
                         out.todo.append(Task("folder", task.area, entry.path))
                 elif stat.S_ISREG(info.st_mode):
@@ -560,8 +572,8 @@ class Worker:
         test = bool(TEST_FILE.search(path))
         keep = []
         for f in scan_text(text, path, area, lambda rule, value, line, name: hits.setdefault(rule, set()).add(value)):
-            if test and f.rule == "generic":
-                hits.pop("generic", None)  # contraseñas inventadas para las pruebas
+            if test and f.rule in ("generic", "url_password"):
+                hits.pop(f.rule, None)  # contraseñas inventadas para las pruebas
                 continue
             f.guide, f.lines, f.names = "git_history", [], []
             keep.append(f)

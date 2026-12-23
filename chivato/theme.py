@@ -9,11 +9,11 @@ from .rules import EN_SU_SITIO, REVISAR, URGENTE
 
 FONT = "Segoe UI"
 BG, CARD, TEXT, MUTED, LINE = "#edf6f4", "#ffffff", "#17312e", "#4d6663", "#d3e4e0"
-MAIN, MAIN_DARK, SOFT = "#0f766e", "#0b5e57", "#dcefeb"
+MAIN, MAIN_DARK, SOFT, HOVER = "#0f766e", "#0b5e57", "#dcefeb", "#f3f9f8"
 LEVELS = {  # singular, plural, color, fondo suave
-    URGENTE: ("Urgente", "Urgentes", "#b8321f", "#fde6e1"),
-    REVISAR: ("Por revisar", "Por revisar", "#855000", "#fdf0d0"),
-    EN_SU_SITIO: ("En su sitio", "En su sitio", "#1c6b37", "#def3e4"),
+    URGENTE: ("Urgente", "Urgentes", "#b42318", "#feecea"),
+    REVISAR: ("Por revisar", "Por revisar", "#8f5300", "#fff3d9"),
+    EN_SU_SITIO: ("En su sitio", "En su sitio", "#1a6b45", "#e3f5ea"),
 }
 IMG = Path(__file__).with_name("img")
 
@@ -109,9 +109,13 @@ class Theme:
         self._button(s, "Soft.TButton", BG, SOFT, "#c9e5df", MAIN_DARK)
         self._button(s, "CardSoft.TButton", CARD, SOFT, "#c9e5df", MAIN_DARK)
         for level, (_, _, color, soft) in LEVELS.items():
-            self._button(s, f"{level}.TButton", BG, soft, _mix(soft, color, .12), color, size=11, bold=True, pad=(6, 7), radius=12)
-            self._button(s, f"On.{level}.TButton", BG, soft, _mix(soft, color, .12), color, border=color, size=11, bold=True,
-                         pad=(6, 7), radius=12, width=px(2))
+            for style, fill, border in ((f"{level}.Tile.TFrame", CARD, LINE), (f"Hover.{level}.Tile.TFrame", soft, soft),
+                                        (f"On.{level}.Tile.TFrame", color, color)):
+                self._box(s, style + ".bg", px(14), mk(style, fill, BG, px(14), border))
+                s.layout(style, [(style + ".bg", {"sticky": "nsew"})])
+                s.configure(style, background=BG)
+            mk("tile-" + level, soft, CARD, px(11), size=px(40))
+            mk("badge-" + level, soft, CARD, px(12), size=px(26))
             d = px(12)
             mk("dot-" + level, color, CARD, d // 2, size=d)
 
@@ -122,14 +126,6 @@ class Theme:
             ("Tick", {"side": "left"}), ("Checkbutton.padding", {"side": "left", "children": [("Checkbutton.label", {})]})]})])
         s.configure("TCheckbutton", background=CARD, foreground=TEXT, font=(FONT, 11), padding=(px(8), 0), focuscolor=MAIN)
         s.map("TCheckbutton", background=[("active", CARD)])
-
-        s.layout("Treeview", [("Treeview.treearea", {"sticky": "nsew"})])
-        s.layout("Treeview.Item", [("Treeitem.padding", {"sticky": "nsew", "children": [
-            ("Treeitem.image", {"side": "left", "sticky": ""}), ("Treeitem.text", {"sticky": "nsew"})]})])
-        s.configure("Treeview", font=(FONT, 10), rowheight=px(52), background=CARD, fieldbackground=CARD, foreground=TEXT,
-                    borderwidth=0, indent=0)
-        s.configure("Treeview.Item", padding=(px(6), 0))
-        s.map("Treeview", background=[("selected", SOFT)], foreground=[("selected", TEXT)])
 
         s.layout("Thin.Vertical.TScrollbar", [("Vertical.Scrollbar.trough", {"sticky": "ns", "children": [
             ("Vertical.Scrollbar.thumb", {"expand": 1, "sticky": "nsew"})]})])

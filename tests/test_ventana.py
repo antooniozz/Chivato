@@ -1,5 +1,6 @@
 """La ventana con una búsqueda simulada: los avisos se ven antes de terminar y nada cambia de pantalla solo."""
 
+import gc
 import sys
 import tempfile
 import threading
@@ -48,12 +49,18 @@ class Window(unittest.TestCase):
             self.app = gui.App(Store(Path(tmp.name)))
         except tk.TclError as e:
             self.skipTest(f"sin pantalla: {e}")
+        self.addCleanup(self._forget)  # se ejecuta después de cerrar
         self.addCleanup(self.app._close)
         self.errors = []
         self.app.report_callback_exception = lambda *e: self.errors.append(e)
         self.wait(lambda: self.app.areas is not None)
         self.app.begin()
         self.scan = self.app.scan
+
+    def _forget(self):
+        # Tk solo deja soltar sus imágenes desde el hilo principal.
+        self.app = self.scan = None
+        gc.collect()
 
     def tearDown(self):
         self.assertEqual([], self.errors)
@@ -80,7 +87,7 @@ class Window(unittest.TestCase):
         self.scan.result.findings.append(finding("a.txt"))
         self.app.show_results()
         self.scan.result.findings += [finding("b.txt"), finding("c.txt", REVISAR)]
-        self.wait(lambda: len(self.app.rows) == 2)
+        self.wait(lambda: len(self.app.list.rows()) == 2)
         self.assertEqual("results", self.app.screen)
         self.app.show_scan()
         self.pause(.4)
@@ -96,7 +103,7 @@ class Window(unittest.TestCase):
         self.pause(.4)
         self.assertEqual("detail", self.app.screen)
         self.app.show_results()
-        self.assertEqual(1, len(self.app.rows))
+        self.assertEqual(1, len(self.app.list.rows()))
 
     def test_text_can_be_selected_and_copied(self):
         self.scan.result.findings.append(finding("a.txt"))
@@ -123,7 +130,7 @@ class Window(unittest.TestCase):
         self.assertEqual(texts[0].get("1.0", "end-1c"), texts[0].selection_get())
         self.app.show_results()
         with mock.patch.object(self.app, "clipboard_clear"), mock.patch.object(self.app, "clipboard_append") as copy:
-            self.app._copy_rows(self.app.tree.get_children())
+            self.app._copy(self.app.list.rows())
         self.assertIn("a.txt", copy.call_args[0][0])
 
     def test_detail_shows_the_start_of_the_key(self):

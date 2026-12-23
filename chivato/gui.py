@@ -16,6 +16,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from . import scanner
 from . import arreglar, comprobar, papelera
+from .lista import AlertList
 from .pista import has_hint, hints
 from .report import export_text, where, write_report
 from .rules import EN_SU_SITIO, GUIDES, REVISAR, URGENTE, reason
@@ -87,6 +88,38 @@ class CopyText(tk.Text):
         menu.tk_popup(event.x_root, event.y_root)
 
 
+class LevelTile(ttk.Frame):
+    """Cuántos avisos hay de una gravedad. La elegida se ve en color."""
+
+    def __init__(self, parent, app, level: str, command):
+        super().__init__(parent, takefocus=1, cursor="hand2")
+        self.level, self.on, (self.one, self.many, self.color, self.soft) = level, False, LEVELS[level]
+        self.number = tk.Label(self, font=(FONT + " Semibold", 20), bd=0, pady=0)
+        self.word = tk.Label(self, font=(FONT, 10), bd=0, pady=0)
+        self.number.pack(pady=(app.px(6), 0))
+        self.word.pack(pady=(0, app.px(9)))
+        for w in (self, self.number, self.word):
+            w.bind("<Button-1>", lambda e: command())
+        self.bind("<Enter>", lambda e: self._paint(True))
+        self.bind("<Leave>", lambda e: self._paint(False))
+        self.bind("<FocusIn>", lambda e: self._paint(True))
+        self.bind("<FocusOut>", lambda e: self._paint(False))
+        self.bind("<Return>", lambda e: command())
+        self.bind("<space>", lambda e: command())
+
+    def set(self, count: int, on: bool) -> None:
+        self.number.configure(text=number(count))
+        self.word.configure(text=self.one if count == 1 else self.many)
+        self.on = on
+        self._paint(False)
+
+    def _paint(self, hover: bool) -> None:
+        self.configure(style=("On." if self.on else "Hover." if hover else "") + self.level + ".Tile.TFrame")
+        back = self.color if self.on else self.soft if hover else CARD
+        for w in (self.number, self.word):
+            w.configure(bg=back, fg="#ffffff" if self.on else self.color)
+
+
 class App(tk.Tk):
     def __init__(self, store: Store | None = None):
         super().__init__()
@@ -109,6 +142,7 @@ class App(tk.Tk):
         self.scan: Scanner | None = None  # solo mientras hay una búsqueda en marcha
         self.level: str | None = None
         self.findings: list[Finding] = []
+        self.opened: dict[str, set[str]] = {}  # acordeones abiertos en cada gravedad
         self.protocol("WM_DELETE_WINDOW", self._close)
         self.show_start()
         if self.store.recovered:
@@ -386,38 +420,29 @@ class App(tk.Tk):
                 text += f" Desde la vez anterior: {plural(len(last['new']), 'nuevo')}, {plural(last['resolved'], 'resuelto')}."
             self.label(self.body, " ".join(filter(None, (text, coverage_note(last)))), 9, MUTED, pady=(self.px(8), 0))
 
-        chips = tk.Frame(self.body, bg=BG)
-        chips.pack(fill="x", pady=self.px(12))
-        self.chips = {}
+        tiles = tk.Frame(self.body, bg=BG)
+        tiles.pack(fill="x", pady=self.px(12))
+        self.tiles = {}
         for i, level in enumerate(LEVELS):
-            chips.columnconfigure(i, weight=1, uniform="chips")
-            self.chips[level] = ttk.Button(chips, command=lambda x=level: self._choose(x))
-            self.chips[level].grid(row=0, column=i, sticky="ew", padx=(self.px(8) if i else 0, 0))
+            tiles.columnconfigure(i, weight=1, uniform="tiles")
+            self.tiles[level] = LevelTile(tiles, self, level, lambda x=level: self._choose(x))
+            self.tiles[level].grid(row=0, column=i, sticky="ew", padx=(self.px(8) if i else 0, 0))
         if self.level is None or not c[self.level]:
             self.level = next((x for x in LEVELS if c[x]), URGENTE)
 
         box = self.card(self.body, fill="both", expand=True)
-        self.tree = ttk.Treeview(box, show="tree", selectmode="browse", height=3)
-        bar = ttk.Scrollbar(box, command=self.tree.yview, style="Thin.Vertical.TScrollbar")
-        self.tree.configure(yscrollcommand=bar.set)
-        bar.pack(side="right", fill="y")
-        self.tree.pack(fill="both", expand=True)
+        self.list = AlertList(box, self.theme, self.show_detail, self._copy,
+                              lambda parent, **o: ttk.Scrollbar(parent, style="Thin.Vertical.TScrollbar", **o))
+        self.list.pack(fill="both", expand=True)
         self.empty = tk.Label(box, bg=CARD, fg=MUTED, font=(FONT, 11))
-        self.tree.bind("<ButtonRelease-1>", lambda e: self._open_row(self.tree.identify_row(e.y)))
-        self.tree.bind("<Control-c>", lambda e: self._copy_rows(self.tree.selection()))
-        self.tree.bind("<Button-3>", self._row_menu)
-        self.tree.bind("<Return>", lambda e: self._open_row(self.tree.focus()))
-        self.tree.bind("<Motion>", lambda e: self.tree.configure(cursor="hand2" if self.tree.identify_row(e.y) else ""))
-        self.shown = None
         self._fill()
 
     def _choose(self, level: str) -> None:
         self.level = level
-        self.shown = None
         self._fill()
 
     def _refresh_results(self) -> None:
-        """Con la búsqueda en marcha añade lo nuevo sin mover lo que se está viendo."""
+        """Con la búsqueda en marcha añade lo nuevo sin cerrar lo que se está viendo."""
         if self.scan and time.monotonic() - self.filled > 1:
             self.findings = self._current()
             self._fill()
@@ -425,53 +450,24 @@ class App(tk.Tk):
     def _fill(self) -> None:
         self.filled = time.monotonic()
         c = counts(self.findings)
-        for level, chip in self.chips.items():
-            one, many, *_ = LEVELS[level]
-            chip.configure(text=f"{number(c[level])}\n{one if c[level] == 1 else many}",
-                           style=("On." if level == self.level else "") + level + ".TButton")
+        for level, tile in self.tiles.items():
+            tile.set(c[level], level == self.level)
         if self.scan:
             self.summary.set(f"{plural(len(self.findings), 'aviso')} de momento. Irán apareciendo más aquí.")
-        rows = {f.id: f for f in self.findings if f.severity == self.level}
-        if self.shown is None:
-            self.tree.delete(*self.tree.get_children())
-            self.shown = {}
-        new = set() if self.scan else set(self.store.last["new"])
-        for key, f in rows.items():
-            if key not in self.shown:
-                path = f.shown or f.path
-                folder = os.path.basename(os.path.dirname(path))
-                text = ("Nuevo  ·  " if key in new else "") + os.path.basename(path) + (f"  ·  en {folder}" if folder else "")
-                item = self.tree.insert("", "end", text=f"  {GUIDES[f.guide].title}\n  {text}",
-                                        image=self.theme.images["dot-" + f.severity])
-                self.shown[key] = item
-        self.rows = {item: rows[key] for key, item in self.shown.items() if key in rows}
-        first = next(iter(self.rows), "")
-        if first and not self.tree.focus():
-            self.tree.focus(first)
+        rows = [f for f in self.findings if f.severity == self.level]
+        if rows and self.level not in self.opened:  # la primera vez, el primer grupo ya sale abierto
+            self.opened[self.level] = {rows[0].guide}
+        self.list.show(rows, set() if self.scan else set(self.store.last["new"]), self.opened.get(self.level, set()))
         if rows:
             self.empty.place_forget()
         else:
             self.empty.configure(text="Nada por aquí")
             self.empty.place(relx=.5, rely=.45, anchor="center")
 
-    def _copy_rows(self, items) -> None:
-        rows = [self.rows[i] for i in items if i in self.rows]
-        if rows:
+    def _copy(self, found: list[Finding]) -> None:
+        if found:
             self.clipboard_clear()
-            self.clipboard_append("\n".join(f"{LEVELS[f.severity][0]}: {GUIDES[f.guide].title}. {where(f)}" for f in rows))
-
-    def _row_menu(self, event) -> None:
-        item = self.tree.identify_row(event.y)
-        if item:
-            self.tree.selection_set(item)
-        menu = tk.Menu(self, tearoff=0)
-        menu.add_command(label="Copiar este aviso", command=lambda: self._copy_rows([item]), state="normal" if item else "disabled")
-        menu.add_command(label="Copiar toda la lista", command=lambda: self._copy_rows(self.tree.get_children()))
-        menu.tk_popup(event.x_root, event.y_root)
-
-    def _open_row(self, item: str) -> None:
-        if item in getattr(self, "rows", {}):
-            self.show_detail(self.rows[item])
+            self.clipboard_append("\n".join(f"{LEVELS[f.severity][0]}: {GUIDES[f.guide].title}. {where(f)}" for f in found))
 
     # --- un aviso ---------------------------------------------------------
     def show_detail(self, f: Finding) -> None:
@@ -482,8 +478,9 @@ class App(tk.Tk):
         bottom.pack(side="bottom", fill="x", pady=(self.px(12), 0))
         self.button(bottom, "Está bien, no avisar", lambda: self._ignore(f), side="right")
         self.button(bottom, "Volver a los avisos", self.show_results, side="left")
-        self.header(g.title, name, "aviso" if f.severity == URGENTE else "contento", color)
+        _, _, word = self.header(g.title, "●  " + name, "aviso" if f.severity == URGENTE else "contento", color)
 
+        word.configure(fg=color, font=(FONT + " Semibold", 10))
         place = self.card(self.body, pady=self.px(12))
         self.label(place, "Dónde está", 10, bold=True, bg=CARD)
         path = self.label(place, where(f), 9, MUTED, bg=CARD)
@@ -552,6 +549,8 @@ class App(tk.Tk):
         if f.rule in arreglar.REVOKE:
             name, url = arreglar.REVOKE[f.rule]
             buttons.append((f"Anular en {name}", lambda: webbrowser.open(url)))
+        if f.rule in arreglar.SETTINGS and sys.platform == "win32":
+            buttons.append(("Abrir ajustes", lambda: os.startfile(arreglar.SETTINGS[f.rule])))
         if os.path.exists(f.path):
             buttons.append(("Abrir la carpeta", lambda: self._reveal(f.path)))
         grid = tk.Frame(parent, bg=CARD)

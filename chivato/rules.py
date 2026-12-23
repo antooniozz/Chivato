@@ -259,6 +259,68 @@ GUIDES = {
         "En una red poco segura, alguien podría hacerse pasar por el servidor o leer lo que envías.",
         ("Abre el archivo y borra esa línea, salvo que sepas por qué está.", "Vuelve a probar el programa: lo normal es que funcione igual."),
     ),
+    "wallet": Guide(
+        "Carteras de criptomonedas",
+        "Es una cartera de criptomonedas o las palabras que permiten recuperarla.",
+        "Quien tenga esas palabras o el archivo de la cartera puede llevarse el dinero, y no hay forma de recuperarlo.",
+        (
+            "Si son las palabras de recuperación, apúntalas en papel y borra el archivo.",
+            "Si alguien ha podido verlas, crea una cartera nueva y pasa allí el dinero cuanto antes.",
+            "Protege la cartera con una contraseña larga que no uses en otro sitio.",
+        ),
+    ),
+    "recovery_codes": Guide(
+        "Códigos de recuperación de una cuenta",
+        "Por su nombre, este archivo guarda los códigos que sirven para entrar si pierdes el móvil o la contraseña.",
+        "Con ellos se puede saltar la verificación en dos pasos.",
+        ("Guárdalos en un gestor de contraseñas o en papel, y borra el archivo.", "Si alguien ha podido verlos, genera otros nuevos en esa cuenta."),
+    ),
+    "app_session": Guide(
+        "Programas con tu sesión abierta",
+        "Estos programas recuerdan tu cuenta para no pedirte la contraseña. Es lo normal.",
+        "Son de lo primero que busca un virus: copiando sus archivos podría entrar en tu cuenta.",
+        (
+            "Revisa de vez en cuando los dispositivos conectados en cada cuenta y cierra los que no reconozcas.",
+            "Activa el código de bloqueo en Telegram y la verificación en dos pasos en todos.",
+        ),
+    ),
+    "autorun": Guide(
+        "Proyecto que ejecuta cosas al abrirlo",
+        "Esta carpeta tiene un ajuste que lanza un comando solo con abrirla en el editor o en un asistente de IA.",
+        "Algunos virus usan este truco para volver a activarse. También lo usan proyectos normales para prepararse.",
+        (
+            "Abre el archivo y mira qué comando ejecuta.",
+            "Si lo pusiste tú o tu equipo, no pasa nada: descarta el aviso.",
+            "Si no lo reconoces, no abras el proyecto en el editor, borra esa parte y cambia tus claves.",
+        ),
+    ),
+    "disk": Guide(
+        "Disco sin cifrar",
+        "Windows indica que este disco no está cifrado con BitLocker.",
+        "Si te roban el PC, pueden leer todos tus archivos conectando el disco a otro ordenador, sin tu contraseña.",
+        (
+            "Abre Configuración, Privacidad y seguridad, Cifrado de dispositivo o BitLocker, y actívalo.",
+            "Guarda la clave de recuperación fuera del PC: sin ella podrías perder tus archivos.",
+        ),
+    ),
+    "remote_desktop": Guide(
+        "Escritorio remoto activado",
+        "Tu PC acepta que alguien lo maneje desde otro ordenador con tu usuario y contraseña.",
+        "Es una de las entradas más usadas en los ataques, sobre todo con contraseñas fáciles.",
+        ("Si no lo usas, desactívalo en Configuración, Sistema, Escritorio remoto.", "Si lo usas, no lo abras a internet: conéctate con una VPN."),
+    ),
+    "windows_weak": Guide(
+        "Protección de Windows desactivada",
+        "Windows tiene apagada una protección que viene activada de fábrica.",
+        "Un programa malicioso lo tendría más fácil para controlar el PC o pasar a otros de tu red.",
+        ("Vuelve a activarla, salvo que un programa antiguo la necesite así.", "Reinicia el PC para que el cambio funcione."),
+    ),
+    "clipboard": Guide(
+        "Portapapeles compartido con la nube",
+        "Windows envía a tu cuenta de Microsoft todo lo que copias, para pegarlo en otros dispositivos.",
+        "Si copias una contraseña, también viaja y queda guardada unas horas.",
+        ("Desactívalo en Configuración, Sistema, Portapapeles.", "O elige que no se sincronice lo que copias de forma automática."),
+    ),
     "dump": Guide(
         "Copia de una base de datos",
         "Este archivo parece una copia o exportación de una base de datos.",
@@ -342,6 +404,12 @@ RULES = (
     _r("slack_hook", REVISAR, "token", r"hooks\.slack\.com/(?:services|workflows)/([A-Za-z0-9+/]{40,60})", "hooks.slack.com/", group=1),
     _r("discord_hook", REVISAR, "token", r"discord(?:app)?\.com/api/webhooks/\d{17,20}/([\w\-]{60,80})", "/api/webhooks/", group=1),
     _r("netrc", REVISAR, "password", r"(?m)^[ \t]*machine\s+\S+\s+login\s+\S+\s+password\s+(\S{3,200})", "machine ", group=1),
+    _r("wifi", REVISAR, "password", r"(?s)<protected>false</protected>\s*<keyMaterial>([^<]{8,64})</keyMaterial>", "<keyMaterial>", group=1),
+    _r("nuget", REVISAR, "password", r'(?i)key="ClearTextPassword"\s+value="([^"%]{3,300})"', "ClearTextPassword", group=1),
+    _r("seed", URGENTE, "wallet",
+       r"(?i)\b(?:seed[ _\-]?phrase|recovery[ _\-]phrase|mnemonic|frase (?:semilla|de recuperaci[oó]n)|palabras de recuperaci[oó]n)\b"
+       r"[\"'\s:=\-]{1,12}((?:[a-z]{3,8}[ ,]{1,2}){11,23}[a-z]{3,8})\b",
+       "phrase", "Phrase", "PHRASE", "nemonic", "MNEMONIC", "rase ", "alabras de ", group=1),
     _r("docker", REVISAR, "token", r'"auth"\s*:\s*"([A-Za-z0-9+/]{16,}={0,2})"', '"auth"', group=1),
     _r("url_password", URGENTE, "url",
        r"://(?<=[a-zA-Z][a-zA-Z0-9+.\-]://)[^\s:/@\"'<>]{0,80}:([^\s/@\"'<>]{3,200})@[\w.\-\[]", "://", group=1),
@@ -456,6 +524,16 @@ def harmless_jwt(claims: dict, path: str) -> bool:
             or "cesium.com" in str(claims.get("iss")) and bool(re.search(r"(?i)[\\/]cesium[\\/]", path)))
 
 
+_COMMON = {"the", "and", "for", "are", "was", "has", "not", "its", "from", "with", "your", "which", "word", "words", "que", "los",
+           "las", "del", "una", "con", "por", "para"}
+
+
+def is_seed(value: str) -> bool:
+    """Las frases de una cartera tienen 12, 15, 18, 21 o 24 palabras sueltas, y ninguna es un artículo."""
+    words = re.split(r"[ ,]+", value.lower())
+    return len(words) in (12, 15, 18, 21, 24) and not _COMMON & set(words) and len(set(words)) > 8
+
+
 def ssh_is_open(block: str) -> bool:
     """¿Está sin contraseña esta clave privada? El propio formato lo indica en la cabecera."""
     if "OPENSSH" in block[:40]:
@@ -496,6 +574,11 @@ REASONS = {
     "history_password": "Un comando lleva la contraseña o el token escritos al lado.",
     "jwt": "Hay un token de sesión (JWT) que no consta como caducado.",
     "supabase_admin": "Es la clave maestra de Supabase (service_role): lee y cambia toda la base de datos sin permisos.",
+    "wifi": "Es una red wifi exportada con la contraseña a la vista.",
+    "nuget": "NuGet guarda aquí una contraseña sin cifrar.",
+    "seed": "Hay una lista de palabras con la forma de una frase de recuperación.",
+    "recovery_codes": "El nombre del archivo habla de códigos de recuperación.",
+    "wallet_file": "El nombre es el que usan los archivos de una cartera.",
     "docker": "El archivo de Docker guarda el acceso a un registro de imágenes.",
     "certificate": "La extensión del archivo es la de un certificado con clave privada.",
     "password_file": "El nombre del archivo habla de contraseñas.",

@@ -7,12 +7,12 @@ aunque no sepas nada de seguridad.
 chivato
 ```
 
-Se abre una ventana pequeña: eliges dónde mirar, pulsas **Comenzar** y ves los avisos ordenados por importancia, sin
+Se abre una ventana pequeña: eliges dónde mirar, pulsas **Comenzar** y ves los avisos por importancia y tipo, sin
 esperar a que termine la búsqueda. Recuerda la última vez y te dice qué es nuevo y qué has resuelto.
 
 | Mientras busca | Los avisos | Qué hacer |
 | --- | --- | --- |
-| ![Búsqueda en marcha con los últimos avisos encontrados](docs/img/buscando.png) | ![Lista de avisos separada en urgentes, por revisar y en su sitio](docs/img/resultados.png) | ![Un aviso con el principio de la clave, la explicación y los botones para arreglarlo](docs/img/detalle.png) |
+| ![Búsqueda en marcha con los últimos avisos encontrados](docs/img/buscando.png) | ![Avisos separados por gravedad y agrupados por tipo en acordeones](docs/img/resultados.png) | ![Un aviso con el principio de la clave, la explicación y los botones para arreglarlo](docs/img/detalle.png) |
 
 *Capturas con avisos y rutas inventados.*
 
@@ -42,12 +42,14 @@ El instalador solo añade la carpeta `bin` a tu PATH; `.\instalar.ps1 -Quitar` l
 | **Historial de Git** | Todas las versiones antiguas de cada proyecto y sus submódulos, lo guardado en `stash` y los commits deshechos que Git aún conserva |
 | **Papelera** | Lo mismo que en tus archivos, con el nombre y la ruta que tenían antes de borrarlos |
 | **Comprimidos y documentos** | Dentro de ZIP, TAR, GZ, Word, Excel, PowerPoint y OpenDocument |
-| **Terminal** | Historial de PowerShell, Bash, Zsh, Python, Node, MySQL y PostgreSQL, y variables de entorno del usuario |
+| **Terminal** | Historial y transcripciones de PowerShell, historial de Bash, Zsh, Python, Node, MySQL y PostgreSQL, y variables de entorno del usuario |
 | **Asistentes de IA** | Conversaciones y copias de Claude Code, Codex y Gemini, y configuración de Claude, Cursor, VS Code, Windsurf, Copilot y Zed, incluidos sus servidores MCP |
 | **Navegadores** | Chrome, Edge, Brave, Vivaldi, Opera y Firefox: sesiones abiertas y perfiles olvidados. En los basados en Chromium, también extensiones con acceso a todo o instaladas a mano y modo de depuración activo |
 | **Sesiones exportadas** | Grabaciones de tráfico (`.har`), cookies, sesiones de Playwright y contraseñas exportadas de navegadores y gestores |
-| **Otros programas** | Contraseñas mal protegidas en DBeaver, FileZilla, WinSCP y Escritorio remoto |
-| **Windows** | Inicio de sesión automático, contraseñas de instalación, carpetas compartidas y bases de datos o servicios abiertos a la red |
+| **Otros programas** | Contraseñas mal protegidas en DBeaver, FileZilla, WinSCP, Escritorio remoto, mRemoteNG y rclone; claves de GitHub CLI, Google Cloud, NuGet, pip y Composer; sesiones abiertas en Discord, Telegram, Slack, Signal y Steam |
+| **Carteras y cuentas** | Frases de recuperación y archivos de carteras de criptomonedas, códigos de recuperación de cuentas y redes wifi exportadas |
+| **Windows** | Disco sin cifrar, escritorio remoto activado, protecciones apagadas (control de cuentas, SMB 1), portapapeles en la nube, inicio de sesión automático, contraseñas de instalación, carpetas compartidas y servicios abiertos a la red |
+| **Arranques automáticos** | Proyectos que ejecutan un comando solo con abrirlos en VS Code, Claude Code o Gemini, un truco de los gusanos de npm de 2026 |
 | **Ajustes peligrosos** | Git, SSH, npm o curl configurados para no comprobar el servidor o guardar claves sin cifrar |
 | **Ubuntu (WSL)** | Las carpetas personales de cada distribución, con sus proyectos |
 
@@ -95,9 +97,11 @@ claves que están en su sitio.
   concretos de la tabla de arriba.
 - **Se salta** los archivos de más de 5 MB, los comprimidos de más de 60 MB y, en Git, las versiones de más de 2 MB. También
   los que solo están en la nube, para no descargarlos.
+- **No avisa** de contraseñas genéricas dentro del código de pruebas, porque casi siempre son inventadas. Las claves con el
+  formato de un servicio sí salen.
 - **No abre** las contraseñas ni las cookies de tu navegador. Mira si existen, cuándo se usaron y qué extensiones hay.
 - **No limpia el historial de Git.** Reescribirlo afecta a todo el equipo, así que te explica cómo hacerlo.
-- **No quita extensiones, puertos ni ajustes** por su cuenta: te dice dónde se cambian.
+- **No quita extensiones, puertos ni ajustes** por su cuenta: te dice dónde se cambian y, en algunos, abre esa página de Windows.
 - **No revisa** los mensajes de los commits, los repositorios que no están en tu PC ni los servicios en la nube.
 - **No es un antivirus:** no detecta virus ni sabe si alguien ha copiado ya una clave.
 - **Puede equivocarse.** Que no encuentre nada no garantiza que no haya nada, y algún aviso puede ser un ejemplo.
@@ -145,7 +149,7 @@ Python y Tkinter, sin dependencias.
 | `huecos.py` | Navegadores, programas, puertos y ajustes |
 | `arreglar.py` | Lo único que cambia algo en el PC |
 | `comprobar.py` | Lo único que usa internet |
-| `gui.py`, `theme.py`, `report.py`, `store.py` | Ventana, aspecto, informe y memoria |
+| `gui.py`, `lista.py`, `theme.py`, `report.py`, `store.py` | Ventana, acordeones, aspecto, informe y memoria |
 
 ## Pruebas
 

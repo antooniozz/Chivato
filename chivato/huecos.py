@@ -183,6 +183,25 @@ def programs(area: str, roaming: Path, local: Path) -> list[Finding]:
                roaming / "Cursor/User/settings.json", roaming / "Windsurf/User/settings.json",
                local / "github-copilot/apps.json", roaming / "Zed/settings.json",
                *sorted(roaming.glob("*/User/globalStorage/*/settings/*mcp*.json"))]
+    # Aquí es donde estos programas guardan su propia clave: hay que saberlo, no moverla.
+    own = [roaming / "GitHub CLI/hosts.yml", roaming / "gcloud/application_default_credentials.json", roaming / "NuGet/NuGet.Config",
+           roaming / "pip/pip.ini", roaming / "Composer/auth.json", *sorted(roaming.glob("gcloud/legacy_credentials/*/adc.json"))]
+    for file in own:
+        try:
+            text = file.read_text("utf-8-sig", "replace")
+        except OSError:
+            continue
+        for f in scan_text(text, str(file), area):
+            f.severity, f.note = EN_SU_SITIO, "Es el sitio donde el programa guarda esta clave, pero sin cifrar. No la compartas."
+            out.append(f)
+    for name, file, sign, reason in (
+            ("mremoteng", roaming / "mRemoteNG/confCons.xml", r'Password="[^"]{8}', "mRemoteNG cifra las contraseñas con una clave pública, salvo que pongas una tuya."),
+            ("rclone", roaming / "rclone/rclone.conf", r"(?m)^(?:pass|token|secret_access_key)\s*=\s*\S", "rclone guarda aquí tus accesos a la nube sin cifrar, solo disfrazados.")):
+        try:
+            if re.search(sign, file.read_text("utf-8", "replace")):
+                out.append(_finding(area, file, name, "weak_store", REVISAR, reason))
+        except OSError:
+            continue
     for file in configs:
         try:
             text = file.read_text("utf-8-sig", "replace")
@@ -214,6 +233,86 @@ def settings(area: str, path: str, text: str) -> list[Finding]:
     """Ajustes que quitan protección en Git, SSH, npm y curl."""
     reasons = [reason for file, checks in _SETTINGS if file.search(path) for check, reason in checks if check.search(text)]
     return [_finding(area, path, "unsafe_setting", "unsafe_setting", REVISAR, " ".join(reasons), count=len(reasons))] if reasons else []
+
+
+_AUTORUN = (
+    (re.compile(r"(?i)[\\/]\.vscode[\\/]tasks\.json$"), re.compile(r'"runOn"\s*:\s*"folderOpen"'),
+     "VS Code ejecuta una tarea sola al abrir esta carpeta."),
+    (re.compile(r"(?i)[\\/]\.(?:claude|gemini)[\\/]settings(?:\.local)?\.json$"),
+     re.compile(r'(?s)"SessionStart"\s*:\s*\[.*?"command"\s*:\s*"[^"]'), "El asistente de IA ejecuta un comando solo al empezar cada sesión."),
+)
+
+
+def autorun(area: str, path: str, text: str) -> list[Finding]:
+    """El truco con el que los gusanos de npm de 2026 volvían a activarse."""
+    return [_finding(area, path, "autorun", "autorun", REVISAR, reason) for file, check, reason in _AUTORUN
+            if file.search(path) and check.search(text)]
+
+
+def _registry(root: str, path: str, name: str):
+    import winreg
+    try:
+        with winreg.OpenKey(getattr(winreg, root), path, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
+            return winreg.QueryValueEx(key, name)[0]
+    except OSError:
+        return None
+
+
+def disk_protection(drive: str) -> str:
+    """Lo mismo que enseña el Explorador. No hace falta ser administrador."""
+    order = f"(New-Object -ComObject Shell.Application).NameSpace('{drive}').Self.ExtendedProperty('System.Volume.BitLockerProtection')"
+    exe = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), r"System32\WindowsPowerShell\v1.0\powershell.exe")
+    try:
+        done = subprocess.run([exe, "-NoProfile", "-NonInteractive", "-Command", order], capture_output=True, timeout=20,
+                              stdin=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+        return done.stdout.decode("ascii", "ignore").strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def windows(area: str, read=_registry, disk=disk_protection) -> list[Finding]:
+    out = []
+    if read("HKEY_LOCAL_MACHINE", r"SYSTEM\CurrentControlSet\Control\Terminal Server", "fDenyTSConnections") == 0:
+        out.append(_finding(area, "Escritorio remoto de Windows", "remote_desktop", "remote_desktop", REVISAR,
+                            "Windows acepta conexiones de escritorio remoto."))
+    if read("HKEY_LOCAL_MACHINE", r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System", "EnableLUA") == 0:
+        out.append(_finding(area, "Control de cuentas de usuario", "uac", "windows_weak", URGENTE,
+                            "Está apagado el aviso que pide permiso cuando un programa quiere cambiar el PC."))
+    if read("HKEY_LOCAL_MACHINE", r"SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters", "SMB1") == 1:
+        out.append(_finding(area, "Compartir archivos con SMB 1", "smb1", "windows_weak", REVISAR,
+                            "Está activa una forma antigua de compartir archivos que aprovechó el virus WannaCry."))
+    board = r"Software\Microsoft\Clipboard"
+    if read("HKEY_CURRENT_USER", board, "EnableCloudClipboard") == 1 and read("HKEY_CURRENT_USER", board, "CloudClipboardAutomaticUpload") == 1:
+        out.append(_finding(area, "Portapapeles de Windows", "clipboard", "clipboard", REVISAR,
+                            "Lo que copias se envía solo a tus otros dispositivos."))
+    drive = os.environ.get("SystemDrive", "C:")
+    if disk(drive) == "2":
+        out.append(_finding(area, f"Disco {drive}", "disk", "disk", REVISAR, "BitLocker aparece desactivado en el disco donde está Windows."))
+    return out
+
+
+WALLET_EXTENSIONS = {"nkbihfbeogaeaoehlefnkodbefgpgknn": "MetaMask", "bfnaelmomeimhlpmgjnjophhpkkoljpa": "Phantom",
+                     "hnfanknocfeofbddgcijnmhnfnkdnaad": "Coinbase Wallet", "egjidjbpglichdcondbcbdnbeeppgdph": "Trust Wallet"}
+
+
+def sessions(area: str, roaming: Path, local: Path) -> list[Finding]:
+    """Programas que un virus ladrón visita siempre. Solo se mira si la carpeta existe."""
+    apps = {"Discord": roaming / "discord/Local Storage/leveldb", "Telegram": roaming / "Telegram Desktop/tdata",
+            "Slack": roaming / "Slack/Local Storage/leveldb", "Signal": roaming / "Signal/config.json",
+            "Steam": Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Steam/config/loginusers.vdf"}
+    names = [name for name, path in apps.items() if path.exists()]
+    out = [_finding(area, "Programas con sesión abierta", "app_session", "app_session", EN_SU_SITIO,
+                    "Existe la carpeta donde guardan tu sesión.", names, count=len(names))] if names else []
+    wallets = {name for name, path in {"Exodus": roaming / "Exodus/exodus.wallet", "Electrum": roaming / "Electrum/wallets",
+                                       "Atomic": roaming / "atomic/Local Storage/leveldb"}.items() if path.exists()}
+    for folder in CHROMIUM.values():
+        for key, name in WALLET_EXTENSIONS.items():
+            if any((local / folder).glob(f"*/Local Extension Settings/{key}")):
+                wallets.add(name)
+    if wallets:
+        out.append(_finding(area, "Carteras instaladas", "wallet_app", "wallet", EN_SU_SITIO,
+                            "Tienes instalado un programa o una extensión de cartera.", sorted(wallets), count=len(wallets)))
+    return out
 
 
 def winscp(area: str) -> list[Finding]:
@@ -308,6 +407,7 @@ def audit(area: str) -> list[Finding]:
     out += shortcuts(area, [Path.home() / "Desktop", roaming / menu, Path(os.environ.get("PROGRAMDATA", "")) / menu,
                             roaming / "Microsoft/Internet Explorer/Quick Launch"])
     out += programs(area, roaming, local) + winscp(area) + autologon(area) + shares(area)
+    out += windows(area) + sessions(area, roaming, local)
     out += unattend(area, Path(os.environ.get("SystemRoot", r"C:\Windows")))
     try:
         listing = subprocess.run(["netstat", "-an"], capture_output=True, timeout=15, creationflags=subprocess.CREATE_NO_WINDOW)

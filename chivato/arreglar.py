@@ -36,11 +36,14 @@ REVOKE = {
     "docker_hub": ("Docker", "https://app.docker.com/settings"),
     "telegram": ("Telegram", "https://t.me/BotFather"),
 }
+# Páginas de la Configuración de Windows donde se cambia cada cosa.
+SETTINGS = {"remote_desktop": "ms-settings:remotedesktop", "clipboard": "ms-settings:clipboard", "disk": "ms-settings:deviceencryption",
+            "share": "ms-settings:network-advancedsettings"}
 # Avisos en los que el archivo entero sobra, o puede sobrar.
-_DELETE = {"ai_chat", "log", "session_file", "password_export", "password_file", "dump", "trash", "certificate"}
+_DELETE = {"recovery_codes", "wallet", "ai_chat", "log", "session_file", "password_export", "password_file", "dump", "trash", "certificate"}
 _LOOSE = {"password", "token", "cloud", "url", "private_key"}
 _BLANK = {"history", "ai_chat"}
-_RULES_BY_NAME = {"certificate", "password_file", "password_export", "dump"}
+_RULES_BY_NAME = {"recovery_codes", "wallet_file", "certificate", "password_file", "password_export", "dump"}
 
 
 class CannotFix(Exception):
@@ -84,6 +87,8 @@ def fixes(f: Finding) -> list[Fix]:
     if f.guide in _DELETE or f.guide in _LOOSE and not code or f.rule == "debug_link":
         extra = {
             "ai_chat": "Perderás esta conversación o copia guardada del asistente.",
+            "wallet": "Si es tu única copia de la cartera o de sus palabras, PERDERÁS EL DINERO. Apúntalas antes en papel.",
+            "recovery_codes": "Guarda antes los códigos en otro sitio: los necesitarás si pierdes el móvil.",
             "certificate": "Si es tu certificado digital y no tienes otra copia, tendrás que pedir uno nuevo.",
             "trash": "Ya no podrás recuperarlo de la papelera.",
         }.get(f.guide, "Si algún programa o proyecto usa este archivo, dejará de funcionar." if f.guide in _LOOSE else "")
