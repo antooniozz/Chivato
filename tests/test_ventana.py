@@ -129,6 +129,34 @@ class Window(unittest.TestCase):
         app.show_start()
         self.assertIn("Nada marcado", app.places.text.cget("text"))
 
+    def test_back_arrow_and_escape(self):
+        app = self.app
+        arrow = lambda: [w.cget("text") for w in app.body.winfo_children() if w.winfo_class() == "TButton" and "←" in str(w.cget("text"))]
+        self.assertEqual([], arrow())  # buscando: para salir está Cancelar
+        app._go_back()
+        self.assertEqual("scan", app.screen)
+        self.scan.result.findings += [finding(f"{i}.txt") for i in range(60)]
+        app.show_results()
+        app.update()
+        self.assertEqual(["←  Búsqueda"], arrow())
+        app.list.canvas.yview_moveto(.5)
+        before = app.list.canvas.yview()[0]
+        app.show_detail(app.findings[30])
+        self.assertEqual(["←  Avisos"], arrow())
+        app.focus_force()
+        app.event_generate("<Escape>")
+        app.update()
+        self.assertEqual("results", app.screen)
+        self.assertAlmostEqual(before, app.list.canvas.yview()[0], places=2)
+        app._go_back()
+        self.assertEqual("scan", app.screen)
+        for show in (app.show_places, app.show_guards):
+            show()
+            self.assertEqual(["←  Inicio"], arrow())
+            app._go_back()
+            self.assertEqual("start", app.screen)
+        self.assertEqual([], arrow())
+
     def test_guards_need_permission(self):
         for name in ("vigilar", "freno"):
             on = []

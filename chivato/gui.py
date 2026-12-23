@@ -179,6 +179,10 @@ class App(tk.Tk):
         self.findings: list[Finding] = []
         self.download: paquetes.Download | None = None
         self.opened: dict[str, set[str]] = {}  # acordeones abiertos en cada gravedad
+        self.back = None
+        self.list_top = 0.0  # por dónde iba la lista al abrir un aviso
+        self.bind("<Escape>", self._go_back)
+        self.bind("<Alt-Left>", self._go_back)
         self.protocol("WM_DELETE_WINDOW", self._close)
         self.show_start()
         if self.store.recovered:
@@ -213,10 +217,17 @@ class App(tk.Tk):
         b.pack(**pack)
         return b
 
-    def open(self, screen: str) -> None:
-        self.screen = screen
+    def open(self, screen: str, back: tuple | None = None) -> None:
+        """Cambia de pantalla. `back` es (adónde se vuelve, función): pone la flecha arriba a la izquierda."""
+        self.screen, self.back = screen, back and back[1]
         for child in self.body.winfo_children():
             child.destroy()
+        if back:
+            self.button(self.body, "←  " + back[0], back[1], "Back.TButton", anchor="w", pady=(0, self.px(8)))
+
+    def _go_back(self, event=None) -> None:
+        if self.back:
+            self.back()
 
     def report_callback_exception(self, exc, value, tb):
         messagebox.showerror("Chivato", f"Algo ha fallado: {exc.__name__}. Vuelve a intentarlo.")
@@ -347,7 +358,7 @@ class App(tk.Tk):
         """Todos los sitios, con desplazamiento: puede haber muchos o la pantalla ser baja."""
         if self.areas is None:
             return
-        self.open("places")
+        self.open("places", ("Inicio", self.show_start))
         self.button(self.body, "Listo", self.show_start, "Main.TButton", side="bottom", fill="x")
         self.header("¿Dónde miro?", "Marca los sitios donde quieres que busque. Cuantos más, más tardo.")
         box = self.card(self.body, pady=self.px(14), fill="both", expand=True)
@@ -447,8 +458,7 @@ class App(tk.Tk):
 
     # --- protección automática --------------------------------------------
     def show_guards(self) -> None:
-        self.open("guards")
-        self.button(self.body, "Volver al inicio", self.show_start, side="bottom", anchor="w")
+        self.open("guards", ("Inicio", self.show_start))
         self.header("Protección automática", "Para no tener que acordarte de mí. Tú decides qué se activa.")
         self.guards = {}
         for name, title, text in (
@@ -607,20 +617,16 @@ class App(tk.Tk):
 
     # --- lista de avisos --------------------------------------------------
     def show_results(self) -> None:
-        self.open("results")
+        top = self.list_top if self.screen == "detail" else 0
+        self.open("results", ("Búsqueda", self.show_scan) if self.scan else ("Inicio", self.show_start))
         self.findings = self._current()
         bottom = tk.Frame(self.body, bg=BG)
         bottom.pack(side="bottom", fill="x", pady=(self.px(12), 0))
-        if self.scan:
-            self.button(bottom, "Volver a la búsqueda", self.show_scan, side="left")
-        else:
-            self.button(bottom, "Volver al inicio", self.show_start, side="left")
+        if not self.scan:
             self.button(bottom, "Informe", self._report, side="right")
             self.button(bottom, "Guardar JSON", self._export, side="right", padx=self.px(8))
             if self.store.data["ignored"]:
-                extra = tk.Frame(self.body, bg=BG)
-                extra.pack(side="bottom", fill="x", pady=(self.px(10), 0))
-                self.button(extra, "Recuperar los descartados", self._restore, side="left")
+                self.button(bottom, "Ver descartados", self._restore, side="left")
 
         c = counts(self.findings)
         if self.scan:
@@ -653,6 +659,9 @@ class App(tk.Tk):
         self.list.pack(fill="both", expand=True)
         self.empty = tk.Label(box, bg=CARD, fg=MUTED, font=(FONT, 11))
         self._fill()
+        if top:
+            self.update_idletasks()
+            self.list.canvas.yview_moveto(top)
 
     def _choose(self, level: str) -> None:
         self.level = level
@@ -688,13 +697,14 @@ class App(tk.Tk):
 
     # --- un aviso ---------------------------------------------------------
     def show_detail(self, f: Finding) -> None:
-        self.open("detail")
+        if self.screen == "results":
+            self.list_top = self.list.canvas.yview()[0]
+        self.open("detail", ("Avisos", self.show_results))
         g = GUIDES[f.guide]
         name, _, color, _ = LEVELS[f.severity]
         bottom = tk.Frame(self.body, bg=BG)
         bottom.pack(side="bottom", fill="x", pady=(self.px(12), 0))
         self.button(bottom, "Está bien, no avisar", lambda: self._ignore(f), side="right")
-        self.button(bottom, "Volver a los avisos", self.show_results, side="left")
         _, _, word = self.header(g.title, "●  " + name, "aviso" if f.severity == URGENTE else "contento", color)
 
         word.configure(fg=color, font=(FONT + " Semibold", 10))

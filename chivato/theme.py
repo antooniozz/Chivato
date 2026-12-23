@@ -110,6 +110,8 @@ class Theme:
         self._button(s, "Main.TButton", BG, MAIN, MAIN_DARK, "#ffffff", size=12, bold=True, pad=(16, 11), radius=14)
         self._button(s, "CardMain.TButton", CARD, MAIN, MAIN_DARK, "#ffffff", bold=True)
         self._button(s, "Soft.TButton", BG, SOFT, "#c9e5df", MAIN_DARK)
+        self._button(s, "Back.TButton", BG, BG, SOFT, MAIN_DARK, size=12, bold=True, pad=(4, 3), radius=8)
+        s.configure("Back.TButton", width=0)  # sin el ancho mínimo, que la metía hacia dentro
         self._button(s, "CardSoft.TButton", CARD, SOFT, "#c9e5df", MAIN_DARK)
         for level, (_, _, color, soft) in LEVELS.items():
             for style, fill, border in ((f"{level}.Tile.TFrame", CARD, LINE), (f"Hover.{level}.Tile.TFrame", soft, soft),
