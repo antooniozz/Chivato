@@ -24,6 +24,10 @@ LEVELS = {
 FONT = "Segoe UI"
 
 
+def plural(n: int, word: str) -> str:
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
 class App(tk.Tk):
     def __init__(self, store: Store | None = None):
         super().__init__()
@@ -244,7 +248,7 @@ class App(tk.Tk):
         self.label(self.body, title, 17, color, bold=True)
         changes = f"{last['files']} archivos, {ago(last['when'])}."
         if last["new"] or last["resolved"]:
-            changes += f" Desde la vez anterior: {len(last['new'])} nuevos, {last['resolved']} resueltos."
+            changes += f" Desde la vez anterior: {plural(len(last['new']), 'nuevo')}, {plural(last['resolved'], 'resuelto')}."
         self.label(self.body, changes, 10, MUTED)
         note = coverage_note(last)
         if note:

@@ -10,6 +10,10 @@ chivato
 Se abre una ventana pequeña: eliges dónde mirar, pulsas **Comenzar** y ves los avisos ordenados por importancia.
 Recuerda el último escaneo y te dice qué es nuevo y qué has resuelto.
 
+![Ventana de Chivato con dos avisos urgentes, tres por revisar y la explicación de uno de ellos](docs/img/resultados.png)
+
+*Captura con avisos y rutas inventados.*
+
 ## Instalar
 
 Necesita Python 3.12 o superior. No usa ninguna librería externa. El instalador solo añade la carpeta
