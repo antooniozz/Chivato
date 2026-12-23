@@ -1,0 +1,112 @@
+"""La ventana con una búsqueda simulada: los avisos se ven antes de terminar y nada cambia de pantalla solo."""
+
+import sys
+import tempfile
+import threading
+import time
+import tkinter as tk
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from chivato import gui
+from chivato.rules import REVISAR, URGENTE
+from chivato.scanner import Area, Finding, Result
+from chivato.store import Store
+
+
+class SlowScanner:
+    """Encuentra lo que la prueba le diga y no termina hasta que se lo piden."""
+
+    def __init__(self, progress, cancel):
+        self.result, self.cancel, self.finish = Result(files=10), cancel, threading.Event()
+
+    def run(self, areas):
+        while not self.finish.wait(.01) and not self.cancel.is_set():
+            pass
+        self.result.areas = [a.key for a in areas]
+        self.result.cancelled = self.cancel.is_set()
+        return self.result
+
+
+def finding(name, severity=URGENTE):
+    return Finding(rf"C:\Ana\{name}", "github", "token", severity, "home", 1, [1])
+
+
+class Window(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        for name, value in (("chivato.gui.Scanner", SlowScanner),
+                            ("chivato.scanner.default_areas", lambda: [Area("home", "Mis carpetas", "", [])])):
+            patch = mock.patch(name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        try:
+            self.app = gui.App(Store(Path(tmp.name)))
+        except tk.TclError as e:
+            self.skipTest(f"sin pantalla: {e}")
+        self.addCleanup(self.app._close)
+        self.errors = []
+        self.app.report_callback_exception = lambda *e: self.errors.append(e)
+        self.wait(lambda: self.app.areas is not None)
+        self.app.begin()
+        self.scan = self.app.scan
+
+    def tearDown(self):
+        self.assertEqual([], self.errors)
+
+    def wait(self, ready, seconds=5):
+        end = time.monotonic() + seconds
+        while not ready():
+            self.assertLess(time.monotonic(), end, "no ha llegado a tiempo")
+            self.app.update()
+            time.sleep(.01)
+
+    def pause(self, seconds=.7):
+        end = time.monotonic() + seconds
+        self.wait(lambda: time.monotonic() > end)
+
+    def test_finding_does_not_change_screen(self):
+        self.scan.result.findings.append(finding("a.txt"))
+        self.pause()
+        self.assertEqual("scan", self.app.screen)
+        self.assertIn("a.txt", self.app.latest[0]["text"])
+        self.assertIsNone(self.app.store.last)
+
+    def test_browse_while_scanning_then_finish(self):
+        self.scan.result.findings.append(finding("a.txt"))
+        self.app.show_results()
+        self.scan.result.findings += [finding("b.txt"), finding("c.txt", REVISAR)]
+        self.wait(lambda: len(self.app.rows) == 2)
+        self.assertEqual("results", self.app.screen)
+        self.app.show_scan()
+        self.pause(.4)
+        self.scan.finish.set()
+        self.wait(lambda: self.app.screen == "results")
+        self.assertEqual(3, len(self.app.findings))
+
+    def test_finish_does_not_close_open_finding(self):
+        self.scan.result.findings.append(finding("a.txt"))
+        self.app.show_detail(self.scan.result.findings[0])
+        self.scan.finish.set()
+        self.wait(lambda: self.app.store.last is not None)
+        self.pause(.4)
+        self.assertEqual("detail", self.app.screen)
+        self.app.show_results()
+        self.assertEqual(1, len(self.app.rows))
+
+    def test_ignore_while_scanning_and_cancel(self):
+        self.scan.result.findings.append(finding("a.txt"))
+        self.app._ignore(self.scan.result.findings[0])
+        self.assertEqual([], self.app.findings)
+        self.app.show_scan()
+        self.app._stop()
+        self.wait(lambda: self.app.screen == "start")
+        self.assertIsNone(self.app.store.last)
+
+
+if __name__ == "__main__":
+    unittest.main()

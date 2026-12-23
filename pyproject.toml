@@ -15,3 +15,6 @@ chivato = "chivato.gui:main"
 
 [tool.setuptools]
 packages = ["chivato"]
+
+[tool.setuptools.package-data]
+chivato = ["img/*.png"]

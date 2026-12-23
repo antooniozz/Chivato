@@ -5,6 +5,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -66,6 +67,11 @@ class Detection(unittest.TestCase):
     def test_line_and_count(self):
         f = scan_text(f"hola\n\n{GITHUB}\n{GITHUB}\n", "a.txt", "t")[0]
         self.assertEqual(([3, 4], 2), (f.lines, f.count))
+
+    def test_name_never_includes_other_lines(self):
+        for before in (GITHUB, RND, "api", "\u0130" + RND):
+            for f in scan_text(f"{before}\nDB_PASSWORD={PASSWORD}\n{before}\napiKey={RND}\n", "a.env", "t"):
+                self.assertLessEqual(set(f.names), {"DB_PASSWORD", "apiKey"})
 
     def test_large_input_is_fast(self):
         import time
@@ -139,6 +145,20 @@ class Folders(unittest.TestCase):
         last = self.store.record(self.scan())
         self.assertEqual((0, ["pc"]), (last["resolved"], last["failed"]))
         self.assertEqual(1, len(self.store.findings()))
+
+    def test_many_folders_in_parallel(self):
+        expected = set()
+        for n in range(40):
+            for i in range(100 if n == 0 else 3):
+                expected.add(str(self.put(f"d{n}/sub/{i}.txt", GITHUB)))
+        result = self.scan()
+        self.assertEqual((expected, len(expected)), ({f.path for f in result.findings}, result.files))
+
+    def test_worker_error_is_not_hidden(self):
+        self.put("a.txt", GITHUB)
+        with mock.patch("chivato.scanner.scan_text", side_effect=RuntimeError):
+            with self.assertRaises(RuntimeError):
+                self.scan()
 
     def test_cancel(self):
         self.put("a.txt", GITHUB)

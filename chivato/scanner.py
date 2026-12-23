@@ -4,6 +4,7 @@ El valor de una clave no sale de `scan_text`: hacia fuera solo van la ruta, la l
 """
 
 import os
+import queue
 import re
 import stat
 import subprocess
@@ -17,6 +18,9 @@ from .rules import EN_SU_SITIO, REVISAR, URGENTE
 
 MAX_BYTES = 5 * 1024 * 1024
 MAX_LINES = 20
+# Casi todo el tiempo se va en esperar al disco (y al antivirus), así que se leen varias carpetas a la vez.
+WORKERS, WORKERS_NETWORK = 8, 16
+BATCH = 64
 
 SKIP_DIRS = {
     "node_modules", "__pycache__", "site-packages", "venv", ".venv", ".venvs", ".tox", ".cache", ".npm", ".bun",
@@ -110,7 +114,7 @@ def _decode(data: bytes) -> str | None:
 
 
 def scan_text(text: str, path: str, area: str) -> list[Finding]:
-    low = text.lower()
+    low = text.replace("\u0130", "i").lower()  # la única letra que cambia de tamaño y descuadraría las posiciones
     history = is_history(path)
     name = os.path.basename(path)
     taken: list[tuple[int, int]] = []
@@ -130,7 +134,13 @@ def scan_text(text: str, path: str, area: str) -> list[Finding]:
             f.names.append(var)
 
     for rule in rules.RULES:
-        if (rule.history_only and not history) or not any(k in low for k in rule.keywords):
+        if rule.history_only and not history:
+            continue
+        haystack = low if rule.history_only else text
+        for k in rule.keywords:
+            if k in haystack:
+                break
+        else:
             continue
         for m in rule.pattern.finditer(text):
             value = m.group(rule.group)
@@ -141,12 +151,11 @@ def scan_text(text: str, path: str, area: str) -> list[Finding]:
                 severity = REVISAR
             add(rule.id, rule.guide, severity, *m.span(rule.group))
 
-    if not EXAMPLE_FILE.search(name) and any(k in low for k in rules.GENERIC_KEYWORDS):
+    if not EXAMPLE_FILE.search(name):
         code = os.path.splitext(name)[1].lower() in CODE_EXT
-        for m in rules.GENERIC.finditer(text):
-            idx = next(i for i in (2, 3, 4) if m.group(i) is not None)
-            if rules.generic_is_real(m.group(1), m.group(idx), idx != 4, code):
-                add("generic", "password", REVISAR, *m.span(idx), var=m.group(1))
+        for var, value, quoted, start, end in rules.assignments(text, low):
+            if rules.generic_is_real(var, value, quoted, code):
+                add("generic", "password", REVISAR, start, end, var=var)
     return list(found.values())
 
 
@@ -183,6 +192,7 @@ class Scanner:
         self.cancel = cancel or threading.Event()
         self.result = Result()
         self._seen: set[str] = set()
+        self._lock = threading.Lock()
 
     def run(self, areas: list[Area]) -> Result:
         for area in areas:
@@ -200,66 +210,116 @@ class Scanner:
                     self.result.failed_areas.append(area.key)
         self.result.cancelled = self.cancel.is_set()
         order = {URGENTE: 0, REVISAR: 1, EN_SU_SITIO: 2}
-        self.result.findings.sort(key=lambda f: (order[f.severity], f.path.lower()))
+        # Lista nueva y no .sort(): la ventana puede estar leyéndola desde otro hilo.
+        self.result.findings = sorted(self.result.findings, key=lambda f: (order[f.severity], f.path.lower()))
         return self.result
 
     def _walk(self, root: str, area: Area) -> None:
-        pending = [root]
-        while pending and not self.cancel.is_set():
-            folder = pending.pop()
-            self.progress(self.result.files, len(self.result.findings), folder)
-            try:
-                entries = list(os.scandir(folder))
-            except OSError:
+        """Reparte carpetas y grupos de archivos entre varios hilos."""
+        # El último en entrar sale primero: así la cola no crece con todo el disco.
+        tasks: queue.LifoQueue = queue.LifoQueue()
+        errors: list[Exception] = []
+
+        def work():
+            while (task := tasks.get()) is not None:
+                try:
+                    if not self.cancel.is_set() and not errors:
+                        folder, files = task
+                        if files is None:
+                            self._folder(folder, root, area, tasks)
+                        else:
+                            self._files(files, folder, area)
+                except Exception as e:
+                    errors.append(e)
+                finally:
+                    tasks.task_done()
+
+        count = WORKERS_NETWORK if root.startswith("\\\\") else WORKERS  # Ubuntu se lee como si fuera red
+        threads = [threading.Thread(target=work, daemon=True) for _ in range(count)]
+        tasks.put((root, None))
+        for t in threads:
+            t.start()
+        tasks.join()
+        for _ in threads:
+            tasks.put(None)
+        for t in threads:
+            t.join()
+        if errors:
+            raise errors[0]
+
+    def _folder(self, folder: str, root: str, area: Area, tasks: queue.LifoQueue) -> None:
+        try:
+            with os.scandir(folder) as it:
+                entries = list(it)
+        except OSError:
+            with self._lock:
                 self.result.unreadable.add(folder.lower())
                 if folder == root and area.key not in self.result.failed_areas:
                     self.result.failed_areas.append(area.key)
-                continue
-            for entry in entries:
-                if self.cancel.is_set():
-                    return
-                try:
-                    info = entry.stat(follow_symlinks=False)
-                    # Seguir enlaces contaría dos veces la misma clave (p. ej. ~/.aws de Ubuntu -> Windows).
-                    if entry.is_symlink() or entry.is_junction() or getattr(info, "st_reparse_tag", 0) == LX_SYMLINK:
-                        continue
-                    if stat.S_ISDIR(info.st_mode):
-                        name = entry.name.lower()
-                        if name == ".git":
-                            config = os.path.join(entry.path, "config")
-                            if os.path.isfile(config):
-                                self._file(config, area.key)
-                        elif name not in SKIP_DIRS and not (name == "extensions" and ".vscode" in folder.lower()):
-                            pending.append(entry.path)
-                    elif stat.S_ISREG(info.st_mode):
-                        self._file(entry.path, area.key, info)
-                except OSError:
+            return
+        files = []
+        for entry in entries:
+            try:
+                info = entry.stat(follow_symlinks=False)
+                # Seguir enlaces contaría dos veces la misma clave (p. ej. ~/.aws de Ubuntu -> Windows).
+                if entry.is_symlink() or entry.is_junction() or getattr(info, "st_reparse_tag", 0) == LX_SYMLINK:
+                    continue
+                if stat.S_ISDIR(info.st_mode):
+                    name = entry.name.lower()
+                    if name == ".git":
+                        config = os.path.join(entry.path, "config")
+                        if os.path.isfile(config):
+                            files.append((config, None))
+                    elif name not in SKIP_DIRS and not (name == "extensions" and ".vscode" in folder.lower()):
+                        tasks.put((entry.path, None))
+                elif stat.S_ISREG(info.st_mode):
+                    files.append((entry.path, info))
+            except OSError:
+                with self._lock:
                     self.result.unreadable.add(entry.path.lower())
+        for i in range(BATCH, len(files), BATCH):
+            tasks.put((folder, files[i:i + BATCH]))
+        self._files(files[:BATCH], folder, area)
+
+    def _files(self, files: list, folder: str, area: Area) -> None:
+        for path, info in files:
+            if self.cancel.is_set():
+                return
+            self._file(path, area.key, info)
+        self.progress(self.result.files, len(self.result.findings), folder)
 
     def _file(self, path: str, area: str, info: os.stat_result | None = None) -> None:
         key = os.path.normcase(os.path.abspath(path))
-        if key in self._seen:
-            return
-        self._seen.add(key)
-        self.result.files += 1
+        with self._lock:
+            if key in self._seen:
+                return
+            self._seen.add(key)
+            self.result.files += 1
         found = _file_findings(path, area)
         name = os.path.basename(path).lower()
         ext = os.path.splitext(name)[1]
+        missed = ""
         if not (ext in SKIP_EXT or ext in CERT_EXT or name in SKIP_NAMES or name.endswith((".min.js", ".min.css"))):
             try:
                 info = info or os.stat(path)
                 if getattr(info, "st_file_attributes", 0) & CLOUD_ONLY:
-                    self.result.cloud_only += 1
+                    missed = "cloud"
                 elif info.st_size > MAX_BYTES and not is_history(path):
-                    self.result.too_big += 1
+                    missed = "big"
                 elif info.st_size:
-                    with open(path, "rb") as fh:
+                    with open(path, "rb", buffering=0) as fh:
                         text = _decode(fh.read())
                     if text:
                         found += scan_text(text, path, area)
             except OSError:
-                self.result.unreadable.add(path.lower())
-        self.result.findings += [_apply_location(f) for f in found]
+                missed = "unreadable"
+        if found or missed:
+            with self._lock:
+                self.result.findings += [_apply_location(f) for f in found]
+                self.result.cloud_only += missed == "cloud"
+                self.result.too_big += missed == "big"
+                if missed == "unreadable":
+                    self.result.unreadable.add(path.lower())
 
     def _environment(self, area: str) -> None:
         for name, value in user_environment().items():
@@ -325,5 +385,5 @@ def default_areas() -> list[Area]:
         areas.append(Area("drive", f"Otras carpetas de {drive}", names if len(names) < 48 else names[:45] + "...", others))
     wsl = wsl_homes()
     if wsl:
-        areas.append(Area("wsl", "Linux dentro de Windows (WSL)", "Puede tardar bastante más", wsl))
+        areas.append(Area("wsl", "Linux dentro de Windows (WSL)", "Puede tardar un poco más", wsl))
     return areas
