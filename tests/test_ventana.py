@@ -98,13 +98,36 @@ class Window(unittest.TestCase):
             self.assertEqual([], made)
             box.askyesno.return_value = True
             self.app._get_list()
-            self.assertIn("10%", self.app.list_text.get("1.0", "end"))
+            self.assertIn("10%", self.app.list_row.text.cget("text"))
             self.app._get_list()  # el mismo botón cancela
             self.assertTrue(made[0].cancelled)
             self.app._get_list()
             made[1].result = "error"
             self.wait(lambda: self.app.download is None)
             box.showwarning.assert_called_once()
+
+    def test_start_fits_and_leads_everywhere(self):
+        app = self.app
+        app.store.data["folders"] = []
+        for i in range(20):
+            area = app._folder_area(rf"C:\Ana\carpeta {i}")
+            app.areas.append(area)
+            app.checks[area.key] = tk.BooleanVar(app, True)
+        for height in (768, 1080):
+            with mock.patch.object(type(app), "winfo_screenheight", lambda _: height):
+                app.show_start()
+                app.update()
+                self.assertLessEqual(app.body.winfo_reqheight() + app.px(36), app.px(678), height)
+        self.assertIn("y 18 más", app.places.text.cget("text"))
+        app.show_places()
+        app.update()
+        self.assertLess(app.place_view.yview()[1], 1)  # no caben todas, pero se puede bajar
+        app.place_view.yview_moveto(1)
+        self.assertEqual(1, app.place_view.yview()[1])
+        for check in app.checks.values():
+            check.set(False)
+        app.show_start()
+        self.assertIn("Nada marcado", app.places.text.cget("text"))
 
     def test_guards_need_permission(self):
         for name in ("vigilar", "freno"):

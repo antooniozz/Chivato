@@ -10,6 +10,8 @@ chivato
 Se abre una ventana pequeña: eliges dónde mirar, pulsas **Comenzar** y ves los avisos por importancia y tipo, sin
 esperar a que termine la búsqueda. Recuerda la última vez y te dice qué es nuevo y qué has resuelto.
 
+<p align="center"><img src="docs/img/inicio.png" width="360" alt="Pantalla inicial con el pájaro, el resumen de la última búsqueda y el botón Comenzar"></p>
+
 | Mientras busca | Los avisos | Qué hacer |
 | --- | --- | --- |
 | ![Búsqueda en marcha con los últimos avisos encontrados](docs/img/buscando.png) | ![Avisos separados por gravedad y agrupados por tipo en acordeones](docs/img/resultados.png) | ![Un aviso con el principio de la clave, la explicación y los botones para arreglarlo](docs/img/detalle.png) |

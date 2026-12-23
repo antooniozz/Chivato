@@ -17,13 +17,13 @@ from tkinter import filedialog, messagebox, ttk
 
 from . import scanner
 from . import arreglar, comprobar, freno, papelera, paquetes, vigilar
-from .lista import AlertList
+from .lista import CLOSED, ICONS, AlertList
 from .pista import has_hint, hints
 from .report import export_text, where, write_report
 from .rules import EN_SU_SITIO, GUIDES, REVISAR, URGENTE, reason
 from .scanner import Area, Finding, Scanner
 from .store import Store, ago, counts, coverage_note, data_dir
-from .theme import BG, CARD, FONT, LEVELS, LINE, MAIN, MUTED, TEXT, Theme
+from .theme import BG, CARD, FONT, HOVER, LEVELS, LINE, MAIN, MUTED, TEXT, Theme
 
 
 def plural(n: int, word: str) -> str:
@@ -121,6 +121,40 @@ class LevelTile(ttk.Frame):
             w.configure(bg=back, fg="#ffffff" if self.on else self.color)
 
 
+class MenuRow(tk.Frame):
+    """Una fila que lleva a otra pantalla: icono, título, cómo está y una flecha."""
+
+    def __init__(self, parent, app, icon: str, title: str, command):
+        super().__init__(parent, bg=CARD, takefocus=1, cursor="hand2", highlightthickness=app.px(2), highlightbackground=CARD,
+                         highlightcolor=MAIN)
+        px = app.px
+        parts = [tk.Label(self, image=app.theme.images["tile"], text=icon, compound="center", font=(ICONS, 13), fg=MAIN, bd=0),
+                 tk.Label(self, text=CLOSED, font=(ICONS, 9), fg=MUTED, bd=0)]
+        parts[0].pack(side="left", padx=(px(6), px(12)), pady=px(8))
+        parts[1].pack(side="right", padx=(px(8), px(8)))
+        side = tk.Frame(self)
+        side.pack(side="left", fill="x", expand=True)
+        name = tk.Label(side, text=title, font=(FONT + " Semibold", 11), fg=TEXT, anchor="w", bd=0, pady=0)
+        self.text = tk.Label(side, font=(FONT, 9), fg=MUTED, anchor="w", bd=0, pady=0, width=1)  # el ancho lo pone la fila
+        name.pack(fill="x")
+        self.text.pack(fill="x")
+        self.parts = [self, side, name, self.text, *parts]
+        for w in self.parts:
+            w.configure(bg=CARD)
+            w.bind("<Button-1>", lambda e: command())
+        self.bind("<Enter>", lambda e: self._paint(HOVER))
+        self.bind("<Leave>", lambda e: self._paint(CARD))
+        self.bind("<Return>", lambda e: command())
+        self.bind("<space>", lambda e: command())
+
+    def _paint(self, color: str) -> None:
+        for w in self.parts:
+            w.configure(bg=color)
+
+    def set(self, text: str) -> None:
+        self.text.configure(text=text)
+
+
 class App(tk.Tk):
     def __init__(self, store: Store | None = None):
         super().__init__()
@@ -202,37 +236,85 @@ class App(tk.Tk):
         bottom = tk.Frame(self.body, bg=BG)
         bottom.pack(side="bottom", fill="x")
         self.start = self.button(bottom, "Comenzar", self.begin, "Main.TButton", fill="x")
-        self.label(bottom, "No borro ni envío nada si no me lo pides tú, aviso por aviso.", 9, MUTED, pady=(self.px(8), 0))
+        tk.Label(bottom, text="No borro ni envío nada si no me lo pides tú, aviso por aviso.", bg=BG, fg=MUTED,
+                 font=(FONT, 9)).pack(pady=(self.px(8), 0))
 
-        self.header("¡Hola! Soy Chivato", "Busco contraseñas y claves olvidadas en tu PC y te digo qué hacer con ellas.")
-        card = self.card(self.body, pady=(self.px(14), self.px(10)))
+        title, text = "¡Hola! Soy Chivato", "Busco contraseñas y claves olvidadas en tu PC y te digo qué hacer con ellas."
+        if self.winfo_screenheight() - self.px(90) < self.px(690):  # pantalla baja: el pájaro va al lado
+            self.header(title, text)
+        else:
+            tk.Label(self.body, image=self.theme.mascot["saludo"], bg=BG).pack()
+            tk.Label(self.body, text=title, bg=BG, fg=TEXT, font=(FONT, 20, "bold")).pack(pady=(self.px(6), 0))
+            tk.Label(self.body, text=text, bg=BG, fg=MUTED, font=(FONT, 10), wraplength=self.px(340)).pack(pady=(self.px(2), 0))
+
         last = self.store.last
         if last:
-            c = counts(self.store.findings())
-            self.label(card, f"Última búsqueda: {ago(last['when'])}", 11, bold=True, bg=CARD)
-            self.label(card, f"{plural(c[URGENTE], 'urgente')}, {c[REVISAR]} por revisar y {c[EN_SU_SITIO]} en su sitio.",
-                       10, MUTED, bg=CARD)
-            row = tk.Frame(card, bg=CARD)
-            row.pack(fill="x", pady=(self.px(8), 0))
-            self.button(row, "Ver los avisos", self.show_results, "CardSoft.TButton", side="left")
-            self.button(row, "Protección automática", self.show_guards, "CardSoft.TButton", side="left", padx=self.px(8))
+            row = tk.Frame(self.body, bg=BG)
+            row.pack(fill="x", pady=(self.px(20), self.px(8)))
+            tk.Label(row, text="Última búsqueda", bg=BG, fg=TEXT, font=(FONT + " Semibold", 11)).pack(side="left")
+            tk.Label(row, text=ago(last["when"]), bg=BG, fg=MUTED, font=(FONT, 10)).pack(side="right")
+            self._tiles(counts(self.store.findings()), self._open_level).pack(fill="x")
         else:
+            card = self.card(self.body, pady=(self.px(20), 0))
             self.label(card, "Es tu primera vez", 11, bold=True, bg=CARD)
             self.label(card, "Los programas usan claves para entrar en tus cuentas, y a veces quedan copias en archivos "
                              "que ya no recuerdas. No hace falta saber de informática: te lo explico paso a paso.",
-                       10, MUTED, bg=CARD)
-            self.button(card, "Protección automática", self.show_guards, "CardSoft.TButton", anchor="w", pady=(self.px(8), 0))
+                       10, MUTED, bg=CARD, pady=(self.px(2), 0))
 
-        self.options = self.card(self.body)
+        outer = ttk.Frame(self.body, style="Card.TFrame")
+        outer.pack(fill="x", pady=(self.px(12), self.px(16)))
+        menu = tk.Frame(outer, bg=CARD)
+        menu.pack(fill="x", padx=self.px(10), pady=self.px(8))
+        self.places = MenuRow(menu, self, "\ue721", "Dónde miro", self.show_places)
+        self.guard_row = MenuRow(menu, self, "\uea18", "Protección automática", self.show_guards)
+        self.list_row = MenuRow(menu, self, "\ue7b8", "Paquetes maliciosos", self._get_list)
+        for i, row in enumerate((self.places, self.guard_row, self.list_row)):
+            if i:
+                tk.Frame(menu, bg=LINE, height=1).pack(fill="x", padx=(self.px(60), self.px(8)))
+            row.pack(fill="x")
+        self.guard_row.set("Revisión semanal y freno en Git")
+        self._in_background(lambda: [vigilar.active(), freno.active()], self._draw_guard)
+        self._draw_list()
+
         if self.areas is None:
             self.start.state(["disabled"])
-            self.label(self.options, "Mirando qué carpetas tienes...", 10, MUTED, bg=CARD)
+            self.places.set("Mirando qué carpetas tienes...")
             if not self.finding:
                 self.finding = True
                 threading.Thread(target=self._find_areas, daemon=True).start()
                 self.after(100, self._wait_areas)
         else:
-            self._draw_areas()
+            self._draw_places()
+
+    def _open_level(self, level: str) -> None:
+        self.level = level
+        self.show_results()
+
+    def _tiles(self, c: dict, command) -> tk.Frame:
+        """Las tres tarjetas de gravedad, iguales en el inicio y en los avisos."""
+        frame = tk.Frame(self.body, bg=BG)
+        self.tiles = {}
+        for i, level in enumerate(LEVELS):
+            frame.columnconfigure(i, weight=1, uniform="tiles")
+            tile = self.tiles[level] = LevelTile(frame, self, level, lambda x=level: command(x))
+            tile.set(c[level], False)
+            tile.grid(row=0, column=i, sticky="ew", padx=(self.px(8) if i else 0, 0))
+        return frame
+
+    def _draw_guard(self, found: list) -> None:
+        if self.screen != "start" or len(found) != 2 or not self.guard_row.winfo_exists():
+            return
+        week, brake = found
+        self.guard_row.set("Activada: revisión semanal y freno en Git" if week and brake else "Activada solo la revisión semanal" if week
+                           else "Activado solo el freno en Git" if brake else "Apagada: revisión semanal y freno en Git")
+
+    def _draw_places(self) -> None:
+        """Resumen de los sitios marcados."""
+        short = {"programs": "navegador", "terminal": "terminal", "home": "tus carpetas", "trash": "papelera", "drive": "otras carpetas",
+                 "wsl": "Ubuntu"}
+        names = [short.get(a.key, shorten(a.label, 16)) for a in self.areas if self.checks[a.key].get()]
+        text = ", ".join(names[:3]) + (f" y {len(names) - 3} más" if len(names) > 3 else "")
+        self.places.set(text[:1].upper() + text[1:] if names else "Nada marcado. Elige al menos un sitio")
 
     def _find_areas(self) -> None:
         try:
@@ -255,46 +337,73 @@ class App(tk.Tk):
             self.checks[a.key] = tk.BooleanVar(self, a.key in chosen if chosen is not None and a.key in offered else a.key != "wsl")
         if self.screen == "start":  # puede haber pasado ya a los avisos
             self.start.state(["!disabled"])
-            self._draw_areas()
+            self._draw_places()
 
     @staticmethod
     def _folder_area(path: str) -> Area:
         return Area("folder:" + path.lower(), os.path.basename(path.rstrip("\\/")) or path, path, [path])
 
-    def _draw_areas(self) -> None:
-        for child in self.options.winfo_children():
-            child.destroy()
-        self.label(self.options, "¿Dónde miro?", 12, bold=True, bg=CARD)
+    def show_places(self) -> None:
+        """Todos los sitios, con desplazamiento: puede haber muchos o la pantalla ser baja."""
+        if self.areas is None:
+            return
+        self.open("places")
+        self.button(self.body, "Listo", self.show_start, "Main.TButton", side="bottom", fill="x")
+        self.header("¿Dónde miro?", "Marca los sitios donde quieres que busque. Cuantos más, más tardo.")
+        box = self.card(self.body, pady=self.px(14), fill="both", expand=True)
+        self.button(box, "Añadir otra carpeta", self._add_folder, "CardSoft.TButton", side="bottom", anchor="w", pady=(self.px(10), 0))
+        view = tk.Canvas(box, bg=CARD, highlightthickness=0, bd=0, width=1, height=1, yscrollincrement=self.px(20))
+        bar = ttk.Scrollbar(box, command=view.yview, style="Thin.Vertical.TScrollbar")
+        view.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        view.pack(fill="both", expand=True)
+        inside = tk.Frame(view, bg=CARD)
+        item = view.create_window(0, 0, anchor="nw", window=inside)
+
+        def fit(event=None) -> None:
+            view.itemconfigure(item, width=view.winfo_width())
+            view.configure(scrollregion=(0, 0, 1, max(inside.winfo_reqheight(), view.winfo_height())))
+
+        def wheel(event) -> None:
+            view.yview_scroll(int(-event.delta / 40), "units")
+
+        def reveal(row) -> None:  # al moverse con el tabulador
+            top, total = row.winfo_y(), max(inside.winfo_reqheight(), 1)
+            if top < view.canvasy(0):
+                view.yview_moveto(top / total)
+            elif top + row.winfo_height() > view.canvasy(view.winfo_height()):
+                view.yview_moveto((top + row.winfo_height() - view.winfo_height()) / total)
+
+        view.bind("<Configure>", fit)
+        inside.bind("<Configure>", fit)
+        view.bind("<MouseWheel>", wheel)
+        self.place_view = view
         for a in self.areas:
-            ttk.Checkbutton(self.options, text=a.label, variable=self.checks[a.key]).pack(anchor="w", pady=(self.px(7), 0))
-            self.label(self.options, shorten(a.hint, 56), 9, MUTED, bg=CARD, padx=(self.px(29), 0))
-        self.button(self.options, "Añadir otra carpeta", self._add_folder, "CardSoft.TButton", anchor="w", pady=(self.px(10), 0))
-        tk.Frame(self.options, bg=LINE, height=1).pack(fill="x", pady=(self.px(12), self.px(8)))
-        self.list_text = self.label(self.options, " ", 9, MUTED, bg=CARD)
-        self.list_button = self.button(self.options, " ", self._get_list, "CardSoft.TButton", anchor="w", pady=(self.px(6), 0))
-        self._draw_list()
-        self.update_idletasks()
-        need = min(self.winfo_reqheight(), self.winfo_screenheight() - self.px(90))
-        if need > self.winfo_height() > 1:
-            self.geometry(f"{self.winfo_width()}x{need}")
+            row = tk.Frame(inside, bg=CARD, cursor="hand2")
+            row.pack(fill="x", pady=(0, self.px(12)))
+            check = ttk.Checkbutton(row, text=a.label, variable=self.checks[a.key])
+            check.pack(anchor="w")
+            check.bind("<FocusIn>", lambda e, r=row: reveal(r))
+            hint = tk.Label(row, text=shorten(a.hint, 54), bg=CARD, fg=MUTED, font=(FONT, 9), bd=0, pady=0)
+            hint.pack(anchor="w", padx=(self.px(28), 0))
+            for w in (row, hint):  # vale pulsar en toda la fila, no solo en la casilla
+                w.bind("<Button-1>", lambda e, c=check: c.invoke())
+            for w in (row, hint, check):
+                w.bind("<MouseWheel>", wheel)
 
     def _draw_list(self) -> None:
         """La lista de paquetes maliciosos: si está, de cuándo es y cómo va la descarga."""
-        if self.screen != "start" or not self.areas or not self.list_text.winfo_exists():
+        if self.screen != "start" or not self.list_row.winfo_exists():
             return
         known = paquetes.info(self.store.folder)
         if self.download:
-            text, button = f"Lista de paquetes maliciosos. {self.download.text}", "Cancelar la descarga"
+            text = f"{self.download.text} · Pulsa para cancelar"
         elif known:
-            days = (date.today() - known[0]).days
-            text = f"Compruebo paquetes y extensiones con la lista del {known[0]:%d/%m/%Y}."
-            text += " Conviene actualizarla." if days > paquetes.OLD else ""
-            button = "Actualizar la lista"
+            old = (date.today() - known[0]).days > paquetes.OLD
+            text = f"Lista del {known[0]:%d/%m/%Y}" + (" · Conviene actualizarla" if old else "")
         else:
-            text = "También puedo buscar paquetes de npm y Python y extensiones de tu editor denunciados como maliciosos."
-            button = "Descargar la lista"
-        self.list_text.set(text)
-        self.list_button.configure(text=button)
+            text = "Falta descargar la lista para buscarlos"
+        self.list_row.set(text)
 
     def _get_list(self) -> None:
         if self.download:
@@ -332,7 +441,9 @@ class App(tk.Tk):
             self.areas.append(area)
             self.store.data["folders"].append(path)
         self.checks[area.key] = tk.BooleanVar(self, True)
-        self._draw_areas()
+        self.show_places()
+        self.update_idletasks()
+        self.place_view.yview_moveto(1)  # la nueva está al final
 
     # --- protección automática --------------------------------------------
     def show_guards(self) -> None:
@@ -393,6 +504,7 @@ class App(tk.Tk):
         chosen = [a for a in self.areas if self.checks[a.key].get()]
         if not chosen:
             messagebox.showinfo("Chivato", "Marca al menos un sitio donde mirar.")
+            self.show_places()
             return
         self.store.data["selected"] = [a.key for a in chosen]
         self.store.data["offered"] = [a.key for a in self.areas]
@@ -531,13 +643,7 @@ class App(tk.Tk):
                 text += f" Desde la vez anterior: {plural(len(last['new']), 'nuevo')}, {plural(last['resolved'], 'resuelto')}."
             self.label(self.body, " ".join(filter(None, (text, coverage_note(last)))), 9, MUTED, pady=(self.px(8), 0))
 
-        tiles = tk.Frame(self.body, bg=BG)
-        tiles.pack(fill="x", pady=self.px(12))
-        self.tiles = {}
-        for i, level in enumerate(LEVELS):
-            tiles.columnconfigure(i, weight=1, uniform="tiles")
-            self.tiles[level] = LevelTile(tiles, self, level, lambda x=level: self._choose(x))
-            self.tiles[level].grid(row=0, column=i, sticky="ew", padx=(self.px(8) if i else 0, 0))
+        self._tiles(c, self._choose).pack(fill="x", pady=self.px(12))
         if self.level is None or not c[self.level]:
             self.level = next((x for x in LEVELS if c[x]), URGENTE)
 

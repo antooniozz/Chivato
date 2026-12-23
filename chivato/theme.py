@@ -31,6 +31,9 @@ class Theme:
         size = min((72, 108, 144), key=lambda s: abs(s - 72 * self.scale))
         self.mascot = {m: tk.PhotoImage(master=root, file=IMG / f"{m}-{size}.png")
                        for m in ("contento", "izquierda", "derecha", "aviso")}
+        # En la pantalla inicial el pájaro es más grande.
+        big = min((72, 108, 144), key=lambda s: abs(s - 108 * self.scale))
+        self.mascot["saludo"] = tk.PhotoImage(master=root, file=IMG / f"contento-{big}.png")
         self._styles()
 
     def px(self, n: float) -> int:
@@ -119,8 +122,10 @@ class Theme:
             d = px(12)
             mk("dot-" + level, color, CARD, d // 2, size=d)
 
+        mk("tile", SOFT, CARD, px(11), size=px(40))
+
         b = px(20)
-        off, on = mk("off", CARD, CARD, px(6), "#7d9995", px(1.5), b), mk("on", MAIN, CARD, px(6), size=b, check="#ffffff")
+        off, on = mk("off", CARD, CARD, px(6), "#6b8a85", px(1.5), b), mk("on", MAIN, CARD, px(6), size=b, check="#ffffff")
         s.element_create("Tick", "image", off, ("selected", on), sticky="")
         s.layout("TCheckbutton", [("Checkbutton.focus", {"sticky": "w", "children": [
             ("Tick", {"side": "left"}), ("Checkbutton.padding", {"side": "left", "children": [("Checkbutton.label", {})]})]})])
