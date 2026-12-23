@@ -46,7 +46,8 @@ cd C:\ruta\a\Chivato
 - Solo lee. No borra ni modifica tus archivos.
 - No abre las contraseñas ni las cookies del navegador: solo mira si existen y cuándo se usaron.
 - No se conecta a internet.
-- Nunca guarda ni muestra una clave, ni siquiera una parte. En `%USERPROFILE%\.chivato` quedan solo rutas, líneas,
+- Nunca guarda una clave ni la incluye en el informe o el JSON. Al abrir un aviso enseña solo unos pocos
+  caracteres para que la reconozcas, y únicamente en pantalla. En `%USERPROFILE%\.chivato` quedan solo rutas, líneas,
   nombres de variables, tipos de aviso y huellas de los archivos ya revisados.
 
 ## Velocidad

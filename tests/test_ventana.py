@@ -126,6 +126,19 @@ class Window(unittest.TestCase):
             self.app._copy_rows(self.app.tree.get_children())
         self.assertIn("a.txt", copy.call_args[0][0])
 
+    def test_detail_shows_the_start_of_the_key(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "a.ini"
+            file.write_text("password=" + "Tr3bol-" + "Verde!92", "utf-8")
+            self.app.show_detail(Finding(str(file), "generic", "password", REVISAR, "home"))
+            self.pause(.4)
+
+            def words(widget):
+                return "".join(w.get("1.0", "end") if isinstance(w, gui.CopyText) else words(w) for w in widget.winfo_children())
+            seen = words(self.app.body)
+        self.assertIn("password: Tr••••", seen)
+        self.assertNotIn("Tr3", seen)
+
     def test_ignore_while_scanning_and_cancel(self):
         self.scan.result.findings.append(finding("a.txt"))
         self.app._ignore(self.scan.result.findings[0])

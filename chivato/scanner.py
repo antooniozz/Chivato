@@ -221,7 +221,8 @@ def _session_or_export(text: str, path: str, ext: str) -> tuple[str, str, str] |
 _JOINED = re.compile(r"[\"'][ \t]*\+")
 
 
-def scan_text(text: str, path: str, area: str) -> list[Finding]:
+def scan_text(text: str, path: str, area: str, spy=None) -> list[Finding]:
+    """`spy(regla, valor, línea, nombre)` recibe cada hallazgo; los avisos nunca llevan el valor."""
     name = os.path.basename(path)
     ext = os.path.splitext(name)[1].lower()
     special = _session_or_export(text, path, ext)
@@ -242,6 +243,8 @@ def scan_text(text: str, path: str, area: str) -> list[Finding]:
         if i and taken[i - 1][1] > start or i < len(taken) and taken[i][0] < end:
             return
         taken.insert(i, (start, end))
+        if spy:
+            spy(rule_id, text[start:end], text.count("\n", 0, start) + 1, var)
         f = found.get(rule_id)
         if f is None:
             guide = "history" if history else "ai_chat" if chat else "log" if ext == ".log" else guide

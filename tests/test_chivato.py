@@ -13,6 +13,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from chivato import huecos
+from chivato.pista import has_hint, hints, mask
 from chivato.report import export, export_text, write_report
 from chivato.rules import EN_SU_SITIO, REVISAR, URGENTE
 from chivato.scanner import Area, Scanner, scan_text
@@ -305,6 +306,36 @@ class Folders(unittest.TestCase):
         self.assertEqual([("Logs", 1), ("service.json", 1), ("sessions", 3)],
                          sorted((Path(f.path).name, f.count) for f in found))
         self.assertEqual({EN_SU_SITIO}, {f.severity for f in found})
+
+    def test_hint_shows_only_the_start(self):
+        self.assertEqual(["h••••••••", "ho••••••••", "abcd•••••••• (16 caracteres)"],
+                         [mask(v) for v in ("hola12", "hola1234", "abcd" * 4)])
+        self.assertEqual("ghp_Ab12•••••••• (40 caracteres)", mask("ghp_" + "Ab12" * 9))
+        self.assertEqual("eyJ••••••••wxyz (40 caracteres)", mask("eyJ" + "a" * 33 + "wxyz"))
+        self.put("a.ini", f"x=1\npassword={PASSWORD}\npassword={PASSWORD}\n")
+        self.put("juego/uno.log", f"token={RND}")
+        chat = json.dumps({"cwd": "/home/ana/tienda", "c": "DB_PASSWORD=" + PASSWORD + "\nB=2"}, separators=(",", ":"))
+        self.put(".claude/projects/x/1.jsonl", chat)
+        shown = {f.guide: hints(f) for f in self.scan().findings if has_hint(f)}
+        self.assertEqual([f"password: {PASSWORD[:2]}•••••••• · líneas 2, 3 · 2 veces"], shown["password"])
+        self.assertEqual([f"token: {RND[:4]}•••••••• ({len(RND)} caracteres) · uno.log"], shown["log"])
+        self.assertIn("«tienda»", shown["ai_chat"][0])
+        self.assertIn(f"DB_PASSWORD: {PASSWORD[:2]}•", shown["ai_chat"][1])
+        for secret in (PASSWORD, RND):
+            self.assertNotIn(secret[:5], str(shown))
+
+    def test_hint_is_never_stored(self):
+        file = self.put("a.ini", "password=" + PASSWORD)
+        self.store.record(self.scan())
+        f = self.store.findings()[0]
+        hints(f)
+        write_report(self.store)
+        for saved in (*self.store.folder.iterdir(), None):
+            text = saved.read_bytes().decode("utf-8", "replace") if saved else export_text(self.store)
+            self.assertNotIn("••", text)
+            self.assertNotIn(PASSWORD[:5], text)
+        file.unlink()
+        self.assertRaises(FileNotFoundError, hints, f)
 
     def test_text_inside_text(self):
         inner = "A=1\nDB_PASSWORD=" + PASSWORD + "\nTOKEN=\nB=2"

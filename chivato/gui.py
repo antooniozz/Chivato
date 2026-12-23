@@ -14,6 +14,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from . import scanner
+from .pista import has_hint, hints
 from .report import export_text, where, write_report
 from .rules import EN_SU_SITIO, GUIDES, REVISAR, URGENTE, reason
 from .scanner import Area, Finding, Scanner
@@ -502,7 +503,38 @@ class App(tk.Tk):
         parts = [("Por qué te aviso", "title"), (f.reason or reason(f.rule), ""), ("Qué es", "title"), (g.what, ""),
                  ("Qué puede pasar", "title"), (g.risk, ""), ("Qué hacer", "title"),
                  *((f"{n}.  {s}", "step") for n, s in enumerate(g.steps, 1))]
-        text.set(*((part + "\n", tag) for part, tag in parts))
+
+
+        def show(lines: list[str]) -> None:
+            top = [("Qué clave es", "title"), *((line, "") for line in lines)] if lines else []
+            text.set(*((part + "\n", tag) for part, tag in top + parts))
+
+        show(["Buscándola..."] if has_hint(f) else [])
+        if has_hint(f):
+            self._find_hint(f, lambda lines: text.winfo_exists() and show(lines))
+
+    def _find_hint(self, f: Finding, show) -> None:
+        """Lee el archivo en otro hilo: puede ser grande o estar en Ubuntu."""
+        found = []
+
+        def read() -> None:
+            try:
+                lines = hints(f) or ["Ya no la encuentro ahí: puede que la hayas cambiado o borrado."]
+            except FileNotFoundError:
+                lines = ["Ese archivo ya no existe. Si la clave era real, anúlala igualmente en su servicio."]
+            except OSError:
+                lines = ["No he podido abrir el archivo para enseñártela."]
+            except Exception:
+                lines = ["No he podido enseñártela."]
+            found.append(lines)
+
+        def wait() -> None:
+            if found:
+                show(found[0])
+            else:
+                self.after(50, wait)
+        threading.Thread(target=read, daemon=True).start()
+        wait()
 
     @staticmethod
     def _reveal(path: str) -> None:
