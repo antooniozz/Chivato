@@ -16,9 +16,9 @@ esperar a que termine la búsqueda. Recuerda la última vez y te dice qué es nu
 | --- | --- | --- |
 | ![Búsqueda en marcha con los últimos avisos encontrados](docs/img/buscando.png) | ![Avisos separados por gravedad y agrupados por tipo en acordeones](docs/img/resultados.png) | ![Un aviso con el principio de la clave, la explicación y los botones para arreglarlo](docs/img/detalle.png) |
 
-| Tu nota | Creo que me han robado | Clave cebo |
+| Tu nota | Mis filtraciones | Guía para hackeos |
 | --- | --- | --- |
-| ![Nota de 84 sobre 100, con la evolución de las últimas búsquedas y lo que quita puntos](docs/img/nota.png) | ![Plan ordenado con casillas para marcar lo que se va haciendo](docs/img/robo.png) | ![Tres pasos para preparar una clave falsa](docs/img/cebo.png) |
+| ![Nota de 84 sobre 100, con la evolución de las últimas búsquedas y lo que quita puntos](docs/img/nota.png) | ![Formulario para buscar el correo y comprobar contraseñas](docs/img/filtraciones.png) | ![Plan ordenado con casillas para marcar lo que se va haciendo](docs/img/robo.png) |
 
 *Capturas con avisos y rutas inventados.*
 
@@ -112,9 +112,22 @@ cuanto arreglas algo. Descartar un aviso también la sube, porque dices que est�
 
 Es un resumen de lo que ve Chivato, no una garantía. Tras una mejora de sus filtros no compara con la vez anterior.
 
-## Creo que me han robado
+## Revisar mis filtraciones
 
-Un plan ordenado para cuando los nervios no dejan pensar: desconectar, proteger el correo, llamar al banco, anular claves, cerrar
+Dice si tus datos están en filtraciones conocidas. Solo se conecta cuando pulsas el botón:
+
+| Qué buscas | Quién responde | Qué sale de tu PC |
+| --- | --- | --- |
+| Tu correo | [XposedOrNot](https://xposedornot.com) | El correo |
+| Una contraseña que escribes | [Have I Been Pwned](https://haveibeenpwned.com/Passwords) | 5 caracteres de su huella, que comparten miles de contraseñas |
+| Las contraseñas de tus avisos, hasta 100 a la vez | Have I Been Pwned | Lo mismo, por cada una |
+
+- Ni lo que escribes ni los resultados se guardan.
+- Las claves de servicios, como las de GitHub, no están en esas listas: para ellas sirve **¿Sigue activa?**
+- Si no aparece nada, no es una garantía: hay filtraciones que nadie ha publicado.
+- XposedOrNot es gratis para uso personal y permite 25 búsquedas por hora.
+
+**Guía para hackeos.** Un plan ordenado para cuando los nervios no dejan pensar: desconectar, proteger el correo, llamar al banco, anular claves, cerrar
 sesiones, limpiar el PC y denunciar. Añade un paso por cada servicio del que haya encontrado claves, con su enlace, y recuerda por
 dónde vas. Los teléfonos y organismos son los de España.
 
@@ -142,6 +155,8 @@ Chivato ha parado este guardado: parece que lleva claves.
 - Añade unas dos o tres décimas de segundo a un guardado normal.
 
 **Clave cebo.** Una clave falsa de Amazon en un archivo que parece olvidado. Si alguien la copia y la usa, te llega un correo.
+
+<img src="docs/img/cebo.png" width="300" alt="Tres pasos para preparar una clave falsa">
 
 - La creas tú en [Canarytokens](https://docs.canarytokens.org/guide/aws-keys-token), un servicio gratuito de otra empresa, que es quien
   vigila y te escribe. Chivato no se conecta ni ve tu correo.
@@ -171,15 +186,17 @@ Chivato ha parado este guardado: parece que lleva claves.
 
 ## Privacidad
 
-- **No usa internet para buscar.** Solo se conecta si pulsas y confirmas uno de estos dos botones:
+- **No usa internet para buscar.** Solo se conecta si pulsas uno de estos botones:
   - **¿Sigue activa?** envía esa clave únicamente a la web oficial de su servicio.
   - **Descargar la lista** baja las denuncias públicas (unos 250 MB, que se quedan en unos 25). La comparación se hace en tu PC:
     nadie se entera de qué tienes instalado.
+  - **Buscar** y **Comprobar**, en «Revisar mis filtraciones», como se explica en su apartado.
 - **Anular en…** abre tu navegador sin enviar la clave.
 - **Nunca guarda una clave** ni la incluye en el informe o el JSON. Al abrir un aviso enseña solo unos pocos caracteres para
   que la reconozcas, y únicamente en pantalla.
 - **Qué recuerda:** en `%USERPROFILE%\.chivato` quedan rutas, líneas, nombres de variables, tipos de aviso y huellas de los
-  archivos ya revisados. También tus notas anteriores, los pasos del plan y dónde está el cebo, sin la clave. No compartas esa carpeta, el informe ni el JSON: dicen dónde están tus claves.
+  archivos ya revisados. También tus notas anteriores, los pasos del plan y dónde está el cebo, sin la clave.
+  No compartas esa carpeta, el informe ni el JSON: dicen dónde están tus claves.
 - **No se fía de los proyectos que lee.** Un repositorio ajeno puede traer trampas en su configuración, así que Chivato no
   usa órdenes de Git que ejecuten programas externos.
 
@@ -223,8 +240,9 @@ Python y Tkinter, sin dependencias.
 | `freno.py`, `vigilar.py` | Freno en Git y revisión semanal |
 | `paquetes.py` | Paquetes y extensiones, y la descarga de la lista |
 | `repetidas.py`, `nota.py` | Claves en varios sitios y nota de 0 a 100 |
-| `emergencia.py`, `cebo.py` | Plan si te han robado y clave cebo |
-| `comprobar.py` | Lo único que envía una clave por internet, si se lo pides |
+| `filtraciones.py`, `emergencia.py` | Correo y contraseñas filtrados, y guía para hackeos |
+| `cebo.py` | Clave cebo |
+| `comprobar.py` | Lo único que envía una clave entera por internet, si se lo pides |
 | `gui.py`, `lista.py`, `theme.py`, `report.py`, `store.py` | Ventana, acordeones, aspecto, informe y memoria |
 
 ## Pruebas

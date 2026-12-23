@@ -12,7 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from chivato import gui
+from chivato import filtraciones, gui
 from chivato.rules import REVISAR, URGENTE
 from chivato.scanner import Area, Finding, Result
 from chivato.store import Store
@@ -150,7 +150,7 @@ class Window(unittest.TestCase):
         self.assertAlmostEqual(before, app.list.canvas.yview()[0], places=2)
         app._go_back()
         self.assertEqual("scan", app.screen)
-        for show in (app.show_places, app.show_guards, app.show_emergency):
+        for show in (app.show_places, app.show_guards, app.show_leaks):
             show()
             self.assertEqual(["←  Inicio"], arrow())
             app._go_back()
@@ -190,6 +190,46 @@ class Window(unittest.TestCase):
         self.assertEqual(["net"], Store(app.store.folder).data["emergency"])
         app.show_start()
         self.assertIn("1 paso", app.help_row.text.cget("text"))
+
+    def test_leaks_form(self):
+        app, sent = self.app, []
+        everything = lambda w: [w, *(x for child in w.winfo_children() for x in everything(child))]
+        said = lambda form: " ".join(w.get("1.0", "end") for w in everything(form[2]) if w.winfo_class() == "Text")
+        idle = lambda form: "Buscando" not in said(form)
+        leaks = [filtraciones.Leak(f"Sitio {i}", "2024", ["contraseña"], True, True) for i in range(8)]
+        with (mock.patch.object(filtraciones, "email", lambda a: sent.append(a) or leaks),
+              mock.patch.object(filtraciones, "password", lambda v: sent.append(v) or 1234)):
+            app.show_leaks()
+            app.mail[0].insert(0, "no es un correo")
+            app._search_mail()
+            self.assertEqual([], sent)
+            app.mail[0].delete(0, "end")
+            app.mail[0].insert(0, " ana@ejemplo.com ")
+            app._search_mail()
+            self.wait(lambda: idle(app.mail))
+            self.assertIn("8 filtraciones", said(app.mail))
+            self.assertNotIn("Sitio 7", said(app.mail))
+            next(w for w in everything(app.mail[2]) if w.winfo_class() == "TButton").invoke()
+            self.assertIn("Sitio 7", said(app.mail))
+            app.word[0].insert(0, "inventada")
+            app._search_password()
+            self.assertEqual("", app.word[0].get())
+            self.wait(lambda: idle(app.word))
+            self.assertIn("1.234 veces", said(app.word))
+        self.assertEqual(["ana@ejemplo.com", "inventada"], sent)
+        for file in Path(app.store.folder).iterdir():
+            if file.suffix == ".json":
+                self.assertNotIn("ana@", file.read_text("utf-8"))
+        with mock.patch.object(filtraciones, "password", mock.Mock(side_effect=filtraciones.Failed("Sin conexión"))):
+            app.word[0].insert(0, "x")
+            app._search_password()
+            app.show_start()  # irse a mitad no rompe nada
+            self.pause(.3)
+            app.show_leaks()
+            app.word[0].insert(0, "x")
+            app._search_password()
+            self.wait(lambda: idle(app.word))
+            self.assertIn("Sin conexión", said(app.word))
 
     def test_bait_needs_a_yes_and_a_real_pair(self):
         app, place = self.app, Path(self.app.store.folder) / "x" / "credentials.bak"

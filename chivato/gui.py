@@ -17,9 +17,9 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from . import scanner
-from . import arreglar, cebo, comprobar, emergencia, freno, nota, papelera, paquetes, repetidas, vigilar
+from . import arreglar, cebo, comprobar, emergencia, filtraciones, freno, nota, papelera, paquetes, repetidas, vigilar
 from .lista import CLOSED, ICONS, AlertList
-from .pista import has_hint, hints
+from .pista import has_hint, hints, mask
 from .report import export_text, where, write_report
 from .rules import EN_SU_SITIO, GUIDES, REVISAR, URGENTE, reason
 from .scanner import Area, Finding, Scanner
@@ -334,9 +334,10 @@ class App(tk.Tk):
         self.places = MenuRow(menu, self, "\ue721", "Dónde miro", self.show_places)
         self.guard_row = MenuRow(menu, self, "\uea18", "Protección automática", self.show_guards)
         self.list_row = MenuRow(menu, self, "\ue7b8", "Paquetes maliciosos", self._get_list)
-        self.help_row = MenuRow(menu, self, "\ue7ba", "Creo que me han robado", self.show_emergency)
+        self.help_row = MenuRow(menu, self, "\ue7ba", "Revisar mis filtraciones", self.show_leaks)
         done = len(self.store.data["emergency"])
-        self.help_row.set(f"Vas por el plan: {plural(done, 'paso')} {'hecho' if done == 1 else 'hechos'}" if done else "Qué hacer primero, paso a paso")
+        self.help_row.set(f"Guía para hackeos: {plural(done, 'paso')} {'hecho' if done == 1 else 'hechos'}" if done else
+                          "Tu correo, tus contraseñas y guía para hackeos")
         for i, row in enumerate((self.places, self.guard_row, self.list_row, self.help_row)):
             if i:
                 tk.Frame(menu, bg=LINE, height=1).pack(fill="x", padx=(self.px(60), self.px(8)))
@@ -477,7 +478,7 @@ class App(tk.Tk):
 
         def bind(w) -> None:
             w.bind("<MouseWheel>", wheel)
-            if w.winfo_class() in ("TButton", "TCheckbutton"):
+            if w.winfo_class() in ("TButton", "TCheckbutton", "Entry"):
                 w.bind("<FocusIn>", reveal)
             for child in w.winfo_children():
                 bind(child)
@@ -621,13 +622,13 @@ class App(tk.Tk):
             path.configure(font=("Consolas", 9), wrap="char")
             self.label(card, "Puesta " + ago(bait["when"]) + ". " + (
                 "No uses esa clave: te llegaría un aviso falso. En las búsquedas no la cuento." if how == "ok" else
-                "Si no has sido tú, conviene seguir el plan."), 10, bg=CARD, pady=(self.px(6), 0))
+                "Si no has sido tú, conviene seguir la guía para hackeos."), 10, bg=CARD, pady=(self.px(6), 0))
             self.button(card, "Quitar el cebo", self._remove_bait, "CardSoft.TButton", anchor="w", pady=(self.px(10), 0))
             card = self.card(inside)
             self.label(card, "Si te llega el correo", 12, bold=True, bg=CARD)
             self.label(card, "Comprueba que viene de Canarytokens y no pulses sus enlaces. Si no has usado tú la clave, alguien ha copiado tus archivos.",
                        10, bg=CARD, pady=(self.px(2), 0))
-            self.button(card, "Creo que me han robado", self.show_emergency, "CardMain.TButton", anchor="w", pady=(self.px(10), 0))
+            self.button(card, "Guía para hackeos", self.show_emergency, "CardMain.TButton", anchor="w", pady=(self.px(10), 0))
         else:
             for title, text, label, command in (
                     ("1.  Créala en Canarytokens", "Es un servicio gratuito, de otra empresa. Elige «AWS keys», escribe tu correo y, como recordatorio, "
@@ -687,12 +688,169 @@ class App(tk.Tk):
             messagebox.showinfo("Chivato", "Dejo de vigilarlo, pero no lo borro porque ha cambiado y podría tener algo tuyo.", parent=self)
         self.show_bait()
 
-    # --- creo que me han robado -------------------------------------------
+    # --- mis filtraciones -------------------------------------------------
+    def show_leaks(self) -> None:
+        self.open("leaks", ("Inicio", self.show_start))
+        self.header("Revisar mis filtraciones", "Mira si tu correo o tus contraseñas andan por internet.")
+        box = tk.Frame(self.body, bg=BG)
+        box.pack(fill="both", expand=True, pady=(self.px(12), 0))
+        inside = self._scroll(box, BG)
+
+        outer = ttk.Frame(inside, style="Card.TFrame")
+        outer.pack(fill="x", pady=(0, self.px(12)))
+        guide = MenuRow(outer, self, "\ue7ba", "Guía para hackeos", self.show_emergency)
+        guide.pack(fill="x", padx=self.px(10), pady=self.px(8))
+        done, total = self.store.data["emergency"], emergencia.steps(self.store.findings())
+        ready = sum(s.key in done for s in total)
+        guide.set(f"{ready} de {len(total)} pasos hechos" if ready else "Si crees que te han robado, empieza por aquí")
+
+        card = self.card(inside, pady=(0, self.px(12)))
+        self.label(card, "Tu correo", 12, bold=True, bg=CARD)
+        self.label(card, f"Al pulsar Buscar se lo envío a {filtraciones.EMAILS}, un servicio gratuito, por una conexión segura. Yo no lo guardo.",
+                   9, MUTED, bg=CARD, pady=(self.px(2), self.px(8)))
+        self.mail = self._form(card, "Buscar", self._search_mail)
+
+        card = self.card(inside, pady=(0, self.px(12)))
+        self.label(card, "Una contraseña", 12, bold=True, bg=CARD)
+        self.label(card, f"No sale de tu PC: a {filtraciones.PASSWORDS} solo le envío 5 caracteres de su huella, que comparten miles de contraseñas.",
+                   9, MUTED, bg=CARD, pady=(self.px(2), self.px(8)))
+        self.word = self._form(card, "Comprobar", self._search_password, "•")
+
+        card = self.card(inside)
+        self.label(card, "Las contraseñas de tus avisos", 12, bold=True, bg=CARD)
+        self.label(card, "Compruebo a la vez las que he encontrado en tu PC, igual que la de arriba.", 9, MUTED, bg=CARD, pady=(self.px(2), self.px(8)))
+        button = self.button(card, "Comprobar todas", self._search_mine, "CardSoft.TButton", anchor="w")
+        result = tk.Frame(card, bg=CARD)
+        result.pack(fill="x")
+        self.all_mine = [None, button, result]
+        if not any(f.rule in filtraciones.RULES for f in self.store.findings()):
+            button.state(["disabled"])
+            self._say(result, "No tengo ninguna. Haz antes una búsqueda en tu PC." if not self.store.last else "No hay ninguna en tus avisos.", MUTED)
+        self.leaks_inside = inside
+        self._reach(inside)
+
+    def _form(self, card, text: str, command, hide: str = "") -> list:
+        """Una casilla con su botón. Da [casilla, botón, hueco para la respuesta]."""
+        row = tk.Frame(card, bg=CARD)
+        row.pack(fill="x")
+        button = self.button(row, text, command, "CardMain.TButton", side="right", padx=(self.px(8), 0))
+        entry = tk.Entry(row, show=hide, font=(FONT, 11), fg=TEXT, bg="#ffffff", insertbackground=TEXT, relief="flat", bd=self.px(6), width=1,
+                         highlightthickness=1, highlightbackground="#6b8a85", highlightcolor=MAIN, selectbackground=MAIN, selectforeground="#ffffff")
+        entry.pack(side="left", fill="x", expand=True)
+        entry.bind("<Return>", lambda e: button.invoke())
+        result = tk.Frame(card, bg=CARD)
+        result.pack(fill="x")
+        return [entry, button, result]
+
+    def _say(self, result, text: str, color=TEXT, bold=False) -> None:
+        self.label(result, text, 10, color, bold, bg=CARD, pady=(self.px(8), 0))
+
+    def _look_up(self, form: list, work, draw) -> None:
+        """Pregunta en otro hilo y pinta la respuesta, si la pantalla sigue abierta."""
+        _, button, result = form
+        for child in result.winfo_children():
+            child.destroy()
+        self._say(result, "Buscando...", MUTED)
+        button.state(["disabled"])
+
+        def ask():
+            try:
+                return "ok", work()
+            except filtraciones.Failed as e:
+                return "failed", str(e)
+            except Exception:
+                return "failed", "Algo ha fallado y no he podido comprobarlo."
+
+        def show(answer) -> None:
+            if not result.winfo_exists():
+                return
+            button.state(["!disabled"])
+            for child in result.winfo_children():
+                child.destroy()
+            if answer[0] == "ok":
+                draw(result, answer[1])
+            else:
+                self._say(result, answer[1])
+            self._reach(self.leaks_inside)
+        self._in_background(ask, show)
+
+    def _search_mail(self) -> None:
+        address = self.mail[0].get().strip()
+        if not filtraciones.is_email(address):
+            for child in self.mail[2].winfo_children():
+                child.destroy()
+            self._say(self.mail[2], "Escribe un correo completo, como ana@ejemplo.com.")
+            return
+        self._look_up(self.mail, lambda: filtraciones.email(address), self._draw_leaks)
+
+    def _draw_leaks(self, result, leaks: list, most: int = 5) -> None:
+        for child in result.winfo_children():
+            child.destroy()
+        if not leaks:
+            self._say(result, "●  No aparece en las filtraciones conocidas", LEVELS[EN_SU_SITIO][2], True)
+            self._say(result, "Buena señal, aunque puede haber filtraciones que nadie ha publicado.", MUTED)
+            return
+        with_key = sum(x.password for x in leaks)
+        self._say(result, f"●  Aparece en {number(len(leaks))} {'filtración' if len(leaks) == 1 else 'filtraciones'}", LEVELS[URGENTE][2], True)
+        self._say(result, (f"En {number(with_key)} iba también una contraseña. Cámbiala en esos sitios y en cualquier otro donde uses la misma." if with_key else
+                           "En ninguna consta tu contraseña. Desconfía de los correos y llamadas que usen esos datos."))
+        for x in leaks[:most]:
+            self.label(result, x.name + (f"  ·  {x.year}" if x.year else ""), 10, bold=True, bg=CARD, pady=(self.px(8), 0))
+            self.label(result, "Se filtró: " + ", ".join(["correo", *x.data]) + (". Contraseña fácil de leer" if x.password and x.readable else "") + ".",
+                       9, MUTED, bg=CARD)
+        if len(leaks) > most:
+            def more() -> None:
+                self._draw_leaks(result, leaks, most + 20)
+                self._reach(self.leaks_inside)
+            self.button(result, f"Ver más ({number(len(leaks) - most)})", more, "CardSoft.TButton", anchor="w", pady=(self.px(10), 0))
+        self.label(result, f"Datos de {filtraciones.EMAILS}.", 9, MUTED, bg=CARD, pady=(self.px(8), 0))
+
+    def _search_password(self) -> None:
+        value = self.word[0].get()
+        if not value:
+            return
+        self.word[0].delete(0, "end")  # no se queda a la vista ni en la casilla
+
+        def draw(result, times: int) -> None:
+            if times:
+                self._say(result, f"●  Está filtrada: se ha visto {number(times)} {'vez' if times == 1 else 'veces'}", LEVELS[URGENTE][2], True)
+                self._say(result, "No la uses más. Cámbiala en todos los sitios donde la tengas.")
+            else:
+                self._say(result, "●  No está en las filtraciones conocidas", LEVELS[EN_SU_SITIO][2], True)
+                self._say(result, "Aun así, no la repitas en varios sitios.", MUTED)
+        self._look_up(self.word, lambda: filtraciones.password(value), draw)
+
+    def _search_mine(self) -> None:
+        def draw(result, answer) -> None:
+            looked, found = answer
+            if not looked:
+                self._say(result, "Ya no encuentro ninguna en esos archivos.", MUTED)
+                return
+            self._say(result, f"●  {number(len(found))} de {number(looked)} {'está filtrada' if len(found) == 1 else 'están filtradas'}",
+                      LEVELS[URGENTE if found else EN_SU_SITIO][2], True)
+            for f, value, times in found[:12]:
+                self._link(result, f"{mask(value)}  ·  {number(times)} {'vez' if times == 1 else 'veces'}  ·  {shorten(where(f), 34)}", lambda f=f: self.show_detail(f))
+            if len(found) > 12:
+                self._say(result, f"Y {number(len(found) - 12)} más.", MUTED)
+            if found:
+                self._say(result, "Pulsa una para ver dónde está y cambiarla.", MUTED)
+        found = self.store.findings()
+        self._look_up(self.all_mine, lambda: filtraciones.mine(found), draw)
+
+    def _link(self, parent, text: str, command) -> tk.Label:
+        link = tk.Label(parent, text=text, bg=CARD, fg=MAIN, font=(FONT, 9, "underline"), cursor="hand2", anchor="w", bd=0, pady=0, width=1,
+                        takefocus=1, highlightthickness=1, highlightbackground=CARD, highlightcolor=MAIN)
+        link.pack(fill="x", pady=(self.px(2), 0))
+        for event in ("<Button-1>", "<Return>"):
+            link.bind(event, lambda e: command())
+        return link
+
+    # --- guía para hackeos ------------------------------------------------
     def show_emergency(self) -> None:
-        self.open("emergency", ("Inicio", self.show_start))
+        self.open("emergency", ("Filtraciones", self.show_leaks))
         plan = emergencia.steps(self.store.findings())
         done = self.store.data["emergency"]
-        _, _, self.plan_text = self.header("Vamos paso a paso", "", "aviso")
+        _, _, self.plan_text = self.header("Guía para hackeos", "", "aviso")
         self.plan_bar = ttk.Progressbar(self.body, maximum=len(plan))
         self.plan_bar.pack(fill="x", pady=(self.px(14), 0))
         box = self.card(self.body, pady=(self.px(12), 0), fill="both", expand=True)
@@ -979,11 +1137,7 @@ class App(tk.Tk):
         if others:
             self.label(place, f"La misma clave está en {plural(len(others), 'sitio')} más:", 10, bold=True, bg=CARD, pady=(self.px(6), 0))
             for other in others[:3]:
-                link = tk.Label(place, text=shorten(where(other), 58), bg=CARD, fg=MAIN, font=(FONT, 9, "underline"), cursor="hand2", anchor="w",
-                                bd=0, pady=0, width=1, takefocus=1, highlightthickness=1, highlightbackground=CARD, highlightcolor=MAIN)
-                link.pack(fill="x")
-                for event in ("<Button-1>", "<Return>"):
-                    link.bind(event, lambda e, o=other: self.show_detail(o))
+                self._link(place, shorten(where(other), 58), lambda o=other: self.show_detail(o))
             if len(others) > 3:
                 self.label(place, f"Y {len(others) - 3} más. Están todos en el informe.", 9, MUTED, bg=CARD)
         self._actions(place, f)

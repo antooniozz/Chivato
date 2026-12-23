@@ -1,4 +1,4 @@
-"""«Creo que me han robado»: qué hacer primero, con las claves que Chivato ya sabe que están en este PC."""
+"""La guía para hackeos: qué hacer primero, con las claves que Chivato ya sabe que están en este PC."""
 
 from dataclasses import dataclass
 

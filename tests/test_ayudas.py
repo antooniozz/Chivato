@@ -1,5 +1,6 @@
 """Claves repetidas, nota, plan de emergencia y clave cebo. Todo inventado y en carpetas temporales."""
 
+import hashlib
 import json
 import sys
 import tempfile
@@ -8,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from chivato import cebo, emergencia, nota, repetidas
+from chivato import cebo, emergencia, filtraciones, nota, repetidas
 from chivato.report import export, write_report
 from chivato.rules import EN_SU_SITIO, REVISAR, URGENTE
 from chivato.scanner import Area, Finding, Result, Scanner
@@ -155,6 +156,63 @@ class Emergency(unittest.TestCase):
         for step in emergencia.steps([]):
             for _, url in step.links:
                 self.assertRegex(url, r"^(https|windowsdefender)://")
+
+
+class Leaks(Temp):
+    def service(self, leaked, times=57):
+        """Imita a Have I Been Pwned y apunta lo que le llega."""
+        self.asked = []
+        tail = hashlib.sha1(leaked.encode()).hexdigest().upper()
+
+        def get(url, headers, limit):
+            self.asked.append(url)
+            lines = ["0" * 35 + ":0", "A" * 35 + ":9"] + ([f"{tail[5:]}:{times}"] if url.endswith(tail[:5]) else [])
+            return 200, "\r\n".join(lines).encode()
+        return get
+
+    def test_password_never_leaves(self):
+        get = self.service("Perro-Azul-77")
+        self.assertEqual(57, filtraciones.password("Perro-Azul-77", get))
+        self.assertEqual(0, filtraciones.password("otra distinta", get))
+        for url in self.asked:
+            self.assertRegex(url, r"^https://api\.pwnedpasswords\.com/range/[0-9A-F]{5}$")
+
+    def test_padding_is_not_a_match(self):
+        self.assertEqual(0, filtraciones.password("x1", self.service("x1", 0)))
+
+    def test_a_bad_answer_is_never_good_news(self):
+        def broken(*a):
+            raise OSError
+        for get in (broken, lambda *a: (429, b""), lambda *a: (503, b""), lambda *a: (200, b"<html>hola</html>"), lambda *a: (200, b"")):
+            with self.assertRaises(filtraciones.Failed):
+                filtraciones.password("x", get)
+            with self.assertRaises(filtraciones.Failed):
+                filtraciones.email("ana@ejemplo.com", get)
+
+    def test_email(self):
+        asked = []
+        one = {"breach": "Vieja", "xposed_date": "2015", "xposed_data": "Email addresses;Passwords;", "password_risk": "plaintext"}
+        two = {"breach": "Nueva", "xposed_date": "2026", "xposed_data": "Email addresses;Names;Cosas raras", "password_risk": "unknown"}
+        answers = [{"ExposedBreaches": {"breaches_details": [two, one]}}, {"ExposedBreaches": None}]
+        get = lambda url, headers, limit: asked.append(url) or (200, json.dumps(answers.pop(0)).encode())
+        first, second = filtraciones.email("ana+a&b=c@ejemplo.com", get)
+        self.assertEqual(("Vieja", True, True), (first.name, first.password, first.readable))
+        self.assertEqual(["nombre"], second.data)
+        self.assertEqual([], filtraciones.email("ana@ejemplo.com", get))
+        self.assertTrue(asked[0].endswith("?email=ana%2Ba%26b%3Dc%40ejemplo.com"))
+        self.assertTrue(filtraciones.is_email("ana@ejemplo.com"))
+        for bad in ("ana", "ana@", "@x.com", "a b@x.com", "a@x", "a@x.com/otro", "a@x.com?b=1"):
+            self.assertFalse(filtraciones.is_email(bad), bad)
+
+    def test_checks_the_passwords_found(self):
+        self.write("web.ini", 'db_password = "Perro-Azul-7719"\n')
+        self.write("otra.ini", 'db_password = "Gato-Verde-4418"\n')
+        self.write("token.txt", f"token {ONE}")
+        self.scan()
+        gone = Finding(str(self.files / "no_existe.ini"), "generic", "password", REVISAR, "home")
+        looked, found = filtraciones.mine([gone, *self.store.findings()], self.service("Perro-Azul-7719"))
+        self.assertEqual(2, looked)  # las claves de un servicio no van
+        self.assertEqual([("Perro-Azul-7719", 57)], [(value, times) for _, value, times in found])
 
 
 class Bait(Temp):

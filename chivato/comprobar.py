@@ -1,4 +1,4 @@
-"""¿Sigue funcionando esta clave? Es lo único que envía una clave por internet, y solo cuando se pulsa el botón.
+"""¿Sigue funcionando esta clave? Es lo único que envía una clave entera por internet, y solo cuando se pulsa el botón.
 
 La clave se envía únicamente a la web oficial de su propio servicio, con una consulta que no cambia nada. No se siguen
 redirecciones, para que no acabe en otro sitio.
@@ -42,12 +42,12 @@ class _Stay(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _get(url: str, headers: dict) -> tuple[int, bytes]:
+def _get(url: str, headers: dict, limit: int = 20000) -> tuple[int, bytes]:
     opener = urllib.request.build_opener(_Stay, urllib.request.HTTPSHandler(context=ssl.create_default_context()))
     request = urllib.request.Request(url, headers={"User-Agent": "Chivato", "Accept": "application/json", **headers})
     try:
         with opener.open(request, timeout=10) as answer:
-            return answer.status, answer.read(20000)
+            return answer.status, answer.read(limit)
     except urllib.error.HTTPError as e:
         return e.code, b""
 
