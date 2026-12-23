@@ -20,7 +20,7 @@ from chivato.store import Store
 class SlowScanner:
     """Encuentra lo que la prueba le diga y no termina hasta que se lo piden."""
 
-    def __init__(self, progress, cancel):
+    def __init__(self, progress, cancel, clean_file=None):
         self.result, self.cancel, self.finish = Result(files=10), cancel, threading.Event()
 
     def run(self, areas):
@@ -97,6 +97,34 @@ class Window(unittest.TestCase):
         self.assertEqual("detail", self.app.screen)
         self.app.show_results()
         self.assertEqual(1, len(self.app.rows))
+
+    def test_text_can_be_selected_and_copied(self):
+        self.scan.result.findings.append(finding("a.txt"))
+        self.app.show_detail(self.scan.result.findings[0])
+        self.pause(.2)
+        texts = []
+
+        def walk(widget):
+            for child in widget.winfo_children():
+                if isinstance(child, gui.CopyText):
+                    texts.append(child)
+                walk(child)
+        walk(self.app.body)
+        everything = " ".join(t.get("1.0", "end") for t in texts)
+        for piece in ("a.txt", "Por qué te aviso", "Qué hacer"):
+            self.assertIn(piece, everything)
+        path = next(t for t in texts if "a.txt" in t.get("1.0", "end"))
+        x, y, _, high = path.bbox("1.0")
+        path.event_generate("<Button-1>", x=x, y=y + high // 2)
+        path.event_generate("<B1-Motion>", x=x + 60, y=y + high // 2)
+        path.event_generate("<ButtonRelease-1>", x=x + 60, y=y + high // 2)
+        self.assertGreater(len(path.selection_get()), 3)
+        texts[0]._all()
+        self.assertEqual(texts[0].get("1.0", "end-1c"), texts[0].selection_get())
+        self.app.show_results()
+        with mock.patch.object(self.app, "clipboard_clear"), mock.patch.object(self.app, "clipboard_append") as copy:
+            self.app._copy_rows(self.app.tree.get_children())
+        self.assertIn("a.txt", copy.call_args[0][0])
 
     def test_ignore_while_scanning_and_cancel(self):
         self.scan.result.findings.append(finding("a.txt"))

@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .rules import EN_SU_SITIO, REVISAR, URGENTE
-from .scanner import Finding, Result
+from .scanner import Finding, Result, version
 
 
 def data_dir() -> Path:
@@ -20,7 +20,8 @@ class Store:
     def __init__(self, folder: Path | None = None):
         self.folder = folder or data_dir()
         self.file = self.folder / "memoria.json"
-        self.data = {"last": None, "known": [], "scanned": [], "ignored": {}, "selected": None, "folders": []}
+        self.data = {"last": None, "known": [], "scanned": [], "ignored": {}, "selected": None, "folders": [],
+                     "offered": ["terminal", "home", "drive", "wsl"], "rules": ""}
         self.recovered = False
         try:
             loaded = json.loads(self.file.read_text("utf-8"))
@@ -31,6 +32,11 @@ class Store:
             pass
         except (OSError, ValueError, TypeError, AttributeError):
             self.recovered = True
+
+    @property
+    def clean_file(self) -> str:
+        """Huellas de los archivos sin nada raro: si no cambian, no se vuelven a leer. No contiene rutas."""
+        return str(self.folder / "sin_novedad.bin")
 
     def save(self) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
@@ -64,6 +70,8 @@ class Store:
         current = {f.id: f for f in result.findings}
         checked = set(result.areas) - set(result.failed_areas)
         before = set(self.data["scanned"])
+        # Con filtros nuevos, que un aviso aparezca o desaparezca no dice nada de tu PC: no se compara.
+        updated = bool(known) and self.data["rules"] != version()
 
         def gone(f: Finding) -> bool:
             path = f.path.lower()
@@ -73,18 +81,21 @@ class Store:
         missing = {i: f for i, f in known.items() if i not in current}
         resolved = [f for f in missing.values() if gone(f)]
         kept = [f for f in missing.values() if not gone(f)]
-        new = [i for i, f in current.items() if i not in known and f.area in before]
+        new = [i for i, f in current.items() if i not in known and f.area in before and not updated]
 
         merged = list(current.values()) + kept
         order = {URGENTE: 0, REVISAR: 1, EN_SU_SITIO: 2}
         merged.sort(key=lambda f: (order[f.severity], f.path.lower()))
         self.data["known"] = [f.to_dict() for f in merged]
         self.data["scanned"] = sorted(before | checked)
+        self.data["rules"] = version()
         self.data["last"] = {
             "when": (now or datetime.now()).isoformat(timespec="seconds"),
             "files": result.files,
             "new": new,
-            "resolved": len([f for f in resolved if not self.is_ignored(f)]),
+            "resolved": 0 if updated else len([f for f in resolved if not self.is_ignored(f)]),
+            "updated": updated,
+            "unchanged": result.unchanged,
             "unreadable": len(result.unreadable),
             "too_big": result.too_big,
             "cloud_only": result.cloud_only,

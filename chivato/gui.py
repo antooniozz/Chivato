@@ -14,11 +14,11 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from . import scanner
-from .report import where, write_report
-from .rules import EN_SU_SITIO, GUIDES, REVISAR, URGENTE
+from .report import export_text, where, write_report
+from .rules import EN_SU_SITIO, GUIDES, REVISAR, URGENTE, reason
 from .scanner import Area, Finding, Scanner
 from .store import Store, ago, counts, coverage_note
-from .theme import BG, CARD, FONT, LEVELS, MUTED, TEXT, Theme
+from .theme import BG, CARD, FONT, LEVELS, MAIN, MUTED, TEXT, Theme
 
 
 def plural(n: int, word: str) -> str:
@@ -31,6 +31,57 @@ def number(n: int) -> str:
 
 def shorten(text: str, size: int) -> str:
     return text if len(text) <= size else "..." + text[3 - size:]
+
+
+class CopyText(tk.Text):
+    """Texto que se puede seleccionar con el ratón y copiar. Crece solo hasta enseñarlo todo."""
+
+    def __init__(self, parent, text="", grow=True, **options):
+        super().__init__(parent, **{"height": 1, "width": 1, "bd": 0, "relief": "flat", "highlightthickness": 0, "wrap": "word",
+                                    "padx": 2, "pady": 0, "cursor": "xterm", "selectbackground": MAIN,
+                                    "selectforeground": "#ffffff", "inactiveselectbackground": MAIN, "takefocus": 0, **options})
+        self.grow, self.seen, self.shown = grow, 0, None
+        self.set(text)
+        self.bind("<Button-1>", lambda e: self.focus_set(), add=True)  # sin foco, Ctrl+C no llega
+        self.bind("<Button-3>", self._menu)
+        self.bind("<Control-a>", self._all)
+        self.bind("<Configure>", self._resize)
+
+    def set(self, *parts) -> None:
+        """Cada parte es un texto o un par (texto, etiqueta)."""
+        if parts == self.shown:
+            return  # no se pierde lo que haya seleccionado
+        self.shown = parts
+        tk.Text.configure(self, state="normal")
+        self.delete("1.0", "end")
+        for part in parts:
+            self.insert("end", *(part if isinstance(part, tuple) else (part,)))
+        tk.Text.configure(self, state="disabled")
+        self._fit()
+
+    def _resize(self, event) -> None:
+        if event.width != self.seen:
+            self.seen = event.width
+            self._fit()
+
+    def _fit(self) -> None:
+        if self.grow and self.seen > 1:
+            lines = int(self.tk.call(self._w, "count", "-update", "-displaylines", "1.0", "end-1c") or 0) + 1
+            if lines != int(self["height"]):
+                tk.Text.configure(self, height=lines)
+
+    def _all(self, _event=None) -> str:
+        self.focus_set()
+        self.tag_add("sel", "1.0", "end-1c")
+        return "break"
+
+    def _menu(self, event) -> None:
+        self.focus_set()
+        menu = tk.Menu(self, tearoff=0)
+        menu.add_command(label="Copiar", command=lambda: self.event_generate("<<Copy>>"),
+                         state="normal" if self.tag_ranges("sel") else "disabled")
+        menu.add_command(label="Seleccionar todo", command=self._all)
+        menu.tk_popup(event.x_root, event.y_root)
 
 
 class App(tk.Tk):
@@ -62,9 +113,7 @@ class App(tk.Tk):
 
     # --- piezas -----------------------------------------------------------
     def label(self, parent, text="", size=10, color=TEXT, bold=False, bg=BG, **pack):
-        w = tk.Label(parent, text=text, bg=bg, fg=color, justify="left", anchor="w",
-                     font=(FONT, size, "bold" if bold else "normal"))
-        w.bind("<Configure>", lambda e: w.configure(wraplength=max(e.width - 4, 50)))
+        w = CopyText(parent, text, bg=bg, fg=color, font=(FONT, size, "bold" if bold else "normal"))
         w.pack(fill="x", **pack)
         return w
 
@@ -155,9 +204,10 @@ class App(tk.Tk):
         self.areas = value if kind == "areas" else []
         for folder in self.store.data["folders"]:
             self.areas.append(self._folder_area(folder))
-        chosen = self.store.data["selected"]
+        chosen, offered = self.store.data["selected"], [*self.store.data["offered"], *self.checks]
+        offered += [a.key for a in self.areas if a.key.startswith("folder:")]
         for a in self.areas:
-            self.checks[a.key] = tk.BooleanVar(self, a.key in chosen if chosen is not None else a.key != "wsl")
+            self.checks[a.key] = tk.BooleanVar(self, a.key in chosen if chosen is not None and a.key in offered else a.key != "wsl")
         if self.screen == "start":  # puede haber pasado ya a los avisos
             self.start.state(["!disabled"])
             self._draw_areas()
@@ -198,11 +248,12 @@ class App(tk.Tk):
             messagebox.showinfo("Chivato", "Marca al menos un sitio donde mirar.")
             return
         self.store.data["selected"] = [a.key for a in chosen]
+        self.store.data["offered"] = [a.key for a in self.areas]
         self.store.save()
         self.cancel = threading.Event()
         self.progress = (0, 0, "")
         self.level = None
-        self.scan = Scanner(self._progress, self.cancel)
+        self.scan = Scanner(self._progress, self.cancel, self.store.clean_file)
         self.show_scan()
         threading.Thread(target=self._scan, args=(self.scan, chosen), daemon=True).start()
         self.after(100, self._poll)
@@ -210,7 +261,7 @@ class App(tk.Tk):
     def show_scan(self) -> None:
         self.open("scan")
         self.stop = self.button(self.body, "Cancelar la búsqueda", self._stop, side="bottom", fill="x")
-        self.face, _, _ = self.header("Estoy buscando...", "Puede tardar un buen rato. Sigue con lo tuyo mientras tanto.",
+        self.face, _, _ = self.header("Estoy buscando...", "Sigue con lo tuyo: trabajo en segundo plano y cedo el paso a tus programas.",
                                       "izquierda")
         bar = ttk.Progressbar(self.body, mode="indeterminate")
         bar.pack(fill="x", pady=self.px(16))
@@ -252,7 +303,7 @@ class App(tk.Tk):
         files, _, folder = self.progress
         found = self._current()
         urgent = counts(found)[URGENTE]
-        self.status.configure(text=plural(files, "archivo") + (" revisado" if files == 1 else " revisados"))
+        self.status.set(plural(files, "archivo") + (" revisado" if files == 1 else " revisados"))
         self.folder.configure(text=shorten(folder, 62))
         self.face.configure(image=self.theme.mascot["izquierda" if int(time.time()) % 2 else "derecha"])
         for row, f in zip(self.latest, list(reversed(found[-4:])) + [None] * 4):
@@ -285,8 +336,15 @@ class App(tk.Tk):
             self.show_start()  # una búsqueda a medias no sustituye a la última completa
         else:
             self.store.record(value)
+            self._call_attention()
             if self.screen != "detail":  # no se le quita a nadie el aviso que está leyendo
                 self.show_results()
+
+    def _call_attention(self) -> None:
+        """Si está mirando otra cosa, el icono de la barra parpadea. Ni ventanas ni sonidos."""
+        if sys.platform == "win32" and not self.focus_displayof():
+            import ctypes
+            ctypes.windll.user32.FlashWindow(ctypes.windll.user32.GetParent(self.winfo_id()), True)
 
     # --- lista de avisos --------------------------------------------------
     def show_results(self) -> None:
@@ -299,8 +357,11 @@ class App(tk.Tk):
         else:
             self.button(bottom, "Volver al inicio", self.show_start, side="left")
             self.button(bottom, "Informe", self._report, side="right")
+            self.button(bottom, "Guardar JSON", self._export, side="right", padx=self.px(8))
             if self.store.data["ignored"]:
-                self.button(bottom, "Ver descartados", self._restore, side="right", padx=self.px(6))
+                extra = tk.Frame(self.body, bg=BG)
+                extra.pack(side="bottom", fill="x", pady=(self.px(10), 0))
+                self.button(extra, "Recuperar los descartados", self._restore, side="left")
 
         c = counts(self.findings)
         if self.scan:
@@ -315,6 +376,8 @@ class App(tk.Tk):
         if not self.scan:
             last = self.store.last
             text = f"{plural(last['files'], 'archivo')}, {ago(last['when'])}."
+            if last.get("updated"):
+                text += " He mejorado mis filtros, así que esta vez no comparo con la anterior."
             if last["new"] or last["resolved"]:
                 text += f" Desde la vez anterior: {plural(len(last['new']), 'nuevo')}, {plural(last['resolved'], 'resuelto')}."
             self.label(self.body, " ".join(filter(None, (text, coverage_note(last)))), 9, MUTED, pady=(self.px(8), 0))
@@ -337,6 +400,8 @@ class App(tk.Tk):
         self.tree.pack(fill="both", expand=True)
         self.empty = tk.Label(box, bg=CARD, fg=MUTED, font=(FONT, 11))
         self.tree.bind("<ButtonRelease-1>", lambda e: self._open_row(self.tree.identify_row(e.y)))
+        self.tree.bind("<Control-c>", lambda e: self._copy_rows(self.tree.selection()))
+        self.tree.bind("<Button-3>", self._row_menu)
         self.tree.bind("<Return>", lambda e: self._open_row(self.tree.focus()))
         self.tree.bind("<Motion>", lambda e: self.tree.configure(cursor="hand2" if self.tree.identify_row(e.y) else ""))
         self.shown = None
@@ -361,7 +426,7 @@ class App(tk.Tk):
             chip.configure(text=f"{number(c[level])}\n{one if c[level] == 1 else many}",
                            style=("On." if level == self.level else "") + level + ".TButton")
         if self.scan:
-            self.summary.configure(text=f"{plural(len(self.findings), 'aviso')} de momento. Irán apareciendo más aquí.")
+            self.summary.set(f"{plural(len(self.findings), 'aviso')} de momento. Irán apareciendo más aquí.")
         rows = {f.id: f for f in self.findings if f.severity == self.level}
         if self.shown is None:
             self.tree.delete(*self.tree.get_children())
@@ -384,6 +449,21 @@ class App(tk.Tk):
             self.empty.configure(text="Nada por aquí")
             self.empty.place(relx=.5, rely=.45, anchor="center")
 
+    def _copy_rows(self, items) -> None:
+        rows = [self.rows[i] for i in items if i in self.rows]
+        if rows:
+            self.clipboard_clear()
+            self.clipboard_append("\n".join(f"{LEVELS[f.severity][0]}: {GUIDES[f.guide].title}. {where(f)}" for f in rows))
+
+    def _row_menu(self, event) -> None:
+        item = self.tree.identify_row(event.y)
+        if item:
+            self.tree.selection_set(item)
+        menu = tk.Menu(self, tearoff=0)
+        menu.add_command(label="Copiar este aviso", command=lambda: self._copy_rows([item]), state="normal" if item else "disabled")
+        menu.add_command(label="Copiar toda la lista", command=lambda: self._copy_rows(self.tree.get_children()))
+        menu.tk_popup(event.x_root, event.y_root)
+
     def _open_row(self, item: str) -> None:
         if item in getattr(self, "rows", {}):
             self.show_detail(self.rows[item])
@@ -402,9 +482,9 @@ class App(tk.Tk):
         place = self.card(self.body, pady=self.px(12))
         self.label(place, "Dónde está", 10, bold=True, bg=CARD)
         path = self.label(place, where(f), 9, MUTED, bg=CARD)
-        path.configure(font=("Consolas", 9))
+        path.configure(font=("Consolas", 9), wrap="char")
         if f.names:
-            self.label(place, "Nombre: " + ", ".join(f.names), 9, MUTED, bg=CARD)
+            self.label(place, ("Nombre: " if len(f.names) == 1 else "Nombres: ") + ", ".join(f.names), 9, MUTED, bg=CARD)
         if f.note:
             self.label(place, f.note, 10, bg=CARD, pady=(self.px(4), 0))
         if os.path.exists(f.path):
@@ -412,18 +492,17 @@ class App(tk.Tk):
                         pady=(self.px(8), 0))
 
         box = self.card(self.body, fill="both", expand=True)
-        text = tk.Text(box, bg=CARD, fg=TEXT, font=(FONT, 10), wrap="word", relief="flat", height=4, width=10, bd=0,
-                       highlightthickness=0, cursor="arrow", spacing2=self.px(2))
+        text = CopyText(box, grow=False, bg=CARD, fg=TEXT, font=(FONT, 10), height=4, width=10, spacing2=self.px(2))
         text.tag_configure("title", font=(FONT, 11, "bold"), spacing1=self.px(8), spacing3=self.px(2))
         text.tag_configure("step", lmargin2=self.px(18), spacing1=self.px(4))
         bar = ttk.Scrollbar(box, command=text.yview, style="Thin.Vertical.TScrollbar")
         text.configure(yscrollcommand=bar.set)
         bar.pack(side="right", fill="y")
         text.pack(fill="both", expand=True)
-        for part, tag in (("Qué es", "title"), (g.what, ""), ("Qué puede pasar", "title"), (g.risk, ""),
-                          ("Qué hacer", "title"), *((f"{n}.  {s}", "step") for n, s in enumerate(g.steps, 1))):
-            text.insert("end", part + "\n", tag)
-        text.configure(state="disabled")
+        parts = [("Por qué te aviso", "title"), (f.reason or reason(f.rule), ""), ("Qué es", "title"), (g.what, ""),
+                 ("Qué puede pasar", "title"), (g.risk, ""), ("Qué hacer", "title"),
+                 *((f"{n}.  {s}", "step") for n, s in enumerate(g.steps, 1))]
+        text.set(*((part + "\n", tag) for part, tag in parts))
 
     @staticmethod
     def _reveal(path: str) -> None:
@@ -439,6 +518,17 @@ class App(tk.Tk):
     def _restore(self) -> None:
         self.store.restore_ignored()
         self.show_results()
+
+    def _export(self) -> None:
+        path = filedialog.asksaveasfilename(parent=self, title="Guardar los avisos", defaultextension=".json",
+                                            filetypes=[("JSON", "*.json")],
+                                            initialfile=f"chivato-avisos-{self.store.last['when'][:10]}.json")
+        if path:
+            try:
+                with open(path, "w", encoding="utf-8") as out:
+                    out.write(export_text(self.store))
+            except OSError:
+                messagebox.showerror("Chivato", "No he podido guardar ahí. Prueba en otra carpeta.")
 
     def _report(self) -> None:
         path = write_report(self.store)

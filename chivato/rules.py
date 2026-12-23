@@ -1,7 +1,10 @@
 """Qué busca Chivato y cómo se lo explica a alguien que no es técnico."""
 
+import base64
+import json
 import math
 import re
+import time
 from dataclasses import dataclass
 
 URGENTE, REVISAR, EN_SU_SITIO = "urgente", "revisar", "en_su_sitio"
@@ -111,6 +114,128 @@ GUIDES = {
             "Si son contraseñas, pásalas a un gestor de contraseñas y borra el documento.",
         ),
     ),
+    "ssh_open": Guide(
+        "Clave SSH sin contraseña",
+        "Es la clave con la que entras en servidores o en GitHub, y no está protegida con contraseña.",
+        "Quien copie el archivo puede usarla directamente, sin saber nada más.",
+        (
+            "Ponle una contraseña con: ssh-keygen -p -f y la ruta del archivo.",
+            "Usa el agente de SSH para no tener que escribirla cada vez.",
+        ),
+    ),
+    "ai_chat": Guide(
+        "Clave en una conversación con una IA",
+        "Los asistentes como Claude, Codex o Gemini guardan en tu PC las conversaciones, y en esta parece haber una clave.",
+        "Queda escrita como texto normal, y las copias suelen acumularse durante meses.",
+        (
+            "Comprueba si la clave es real. Si lo es, cámbiala en su servicio.",
+            "Borra esa conversación desde el propio asistente.",
+            "La próxima vez, dile en qué archivo está la clave en vez de pegarla.",
+        ),
+    ),
+    "log": Guide(
+        "Clave en el registro de un programa",
+        "Un programa o juego ha apuntado una clave en su archivo de registro (log).",
+        "Muchas caducan en horas, pero algunas siguen funcionando, y los registros se suelen enviar al pedir ayuda.",
+        ("Borra los registros antiguos de ese programa.", "No los envíes a nadie ni los subas a un foro sin revisarlos."),
+    ),
+    "session_file": Guide(
+        "Sesión iniciada guardada en un archivo",
+        "Este archivo contiene cookies o permisos de una sesión web. Se crea al exportar cookies o al grabar el tráfico "
+        "del navegador para pedir soporte.",
+        "Con él se puede entrar en tu cuenta sin contraseña y sin la verificación en dos pasos.",
+        (
+            "Cierra la sesión en esa web: así las cookies guardadas suelen dejar de servir.",
+            "Borra el archivo y vacía la papelera.",
+            "Si lo has enviado a alguien, cierra todas las sesiones desde los ajustes de tu cuenta.",
+        ),
+    ),
+    "password_export": Guide(
+        "Contraseñas exportadas de un navegador o gestor",
+        "Es la copia que se crea al exportar tus contraseñas. Están todas juntas y sin proteger.",
+        "Quien abra este archivo tiene todas tus cuentas a la vez.",
+        (
+            "Comprueba que ya las has importado donde querías.",
+            "Borra el archivo y vacía la papelera.",
+            "Si ha estado en la nube o en otro PC, cambia al menos las del correo y el banco.",
+        ),
+    ),
+    "browser_session": Guide(
+        "Sesiones abiertas en el navegador",
+        "Tu navegador recuerda en qué webs has entrado para no pedirte la contraseña cada vez. Es lo normal.",
+        "Un virus que robe esas sesiones puede entrar en tus cuentas sin contraseña ni verificación en dos pasos.",
+        (
+            "Cierra la sesión del banco, el correo y las webs de trabajo cuando termines.",
+            "Revisa de vez en cuando los dispositivos conectados de tus cuentas y cierra los que no reconozcas.",
+            "Borra los perfiles del navegador que ya no uses y bloquea el PC al levantarte (Windows + L).",
+        ),
+    ),
+    "browser_profile": Guide(
+        "Navegador con sesiones fuera de su sitio",
+        "Es un perfil de navegador que no está en la carpeta habitual. Suelen crearlo programas de automatización o de IA, "
+        "o alguien al hacer una copia.",
+        "Si has entrado en alguna web con él, tu sesión sigue ahí, aunque ya no te acuerdes.",
+        ("Si reconoces el programa y lo usas, cierra las sesiones que no necesites.", "Si ya no lo usas, borra la carpeta."),
+    ),
+    "extension": Guide(
+        "Extensiones con mucho poder",
+        "Estas extensiones pueden leer todas las webs que visitas y además tus cookies o controlar el navegador.",
+        "Muchas son de fiar, pero si una se vende o la atacan, podría robar tus sesiones con una actualización.",
+        (
+            "Abre la página de extensiones del navegador y quita las que no uses o no reconozcas.",
+            "En las demás, limita el acceso a los sitios donde haga falta.",
+        ),
+    ),
+    "unpacked": Guide(
+        "Extensiones instaladas a mano",
+        "Estas extensiones no vienen de la tienda oficial: se cargaron desde una carpeta de tu PC.",
+        "Nadie las ha revisado, y cualquier programa que cambie esa carpeta cambia la extensión.",
+        ("Si la estás programando tú, es normal.", "Si no la reconoces, quítala ya desde la página de extensiones."),
+    ),
+    "remote_debug": Guide(
+        "Navegador que se puede controlar desde fuera",
+        "El modo de depuración remota deja que otros programas manejen el navegador.",
+        "Mientras está activo, cualquier programa de tu PC puede leer tus sesiones abiertas.",
+        (
+            "Cierra ese navegador del todo y ábrelo de la forma normal.",
+            "Si es un acceso directo, quita de su destino la parte que empieza por --remote-debugging.",
+            "Si lo necesitas para programar, usa un perfil aparte sin tus cuentas.",
+        ),
+    ),
+    "weak_store": Guide(
+        "Contraseñas guardadas con poca protección",
+        "Este programa guarda las contraseñas de tus conexiones de forma que se pueden recuperar con facilidad.",
+        "Quien copie el archivo puede sacar las contraseñas de tus servidores o bases de datos.",
+        (
+            "Busca en los ajustes del programa la opción de contraseña maestra y actívala.",
+            "Si no la tiene, dile que no guarde la contraseña y que te la pida cada vez.",
+        ),
+    ),
+    "autologon": Guide(
+        "Contraseña de Windows a la vista",
+        "Windows tiene guardada una contraseña para arrancar o instalarse sin preguntarla.",
+        "Otros programas del PC podrían leer la contraseña de tu usuario.",
+        (
+            "Desactiva el inicio de sesión automático (la herramienta Autologon de Microsoft lo hace).",
+            "Después cambia la contraseña de Windows.",
+        ),
+    ),
+    "open_port": Guide(
+        "Servicio abierto a tu red",
+        "Un programa de tu PC, como una base de datos, acepta conexiones de otros equipos y no solo del tuyo.",
+        "En una wifi compartida, otra persona podría intentar conectarse. El cortafuegos de Windows quizá ya lo impida.",
+        (
+            "Si no lo usas, cierra ese programa.",
+            "Si es para programar, configúralo para escuchar solo en 127.0.0.1. En Docker, usa 127.0.0.1:puerto:puerto.",
+            "Comprueba que tiene una contraseña que no sea la de fábrica.",
+        ),
+    ),
+    "share": Guide(
+        "Carpetas compartidas en la red",
+        "Tu PC comparte estas carpetas con otros equipos de la red.",
+        "Según los permisos, otras personas de tu red podrían ver o cambiar lo que hay dentro.",
+        ("Abre las propiedades de la carpeta, pestaña Compartir, y mira quién tiene acceso.", "Deja de compartir las que no uses."),
+    ),
     "dump": Guide(
         "Copia de una base de datos",
         "Este archivo parece una copia o exportación de una base de datos.",
@@ -147,25 +272,29 @@ RULES = (
     _r("telegram", URGENTE, "token", _B + r"\d{8,10}:AA[\w\-]{33}(?![\w\-])", ":AA"),
     _r("docker", REVISAR, "token", r'"auth"\s*:\s*"([A-Za-z0-9+/]{16,}={0,2})"', '"auth"', group=1),
     _r("url_password", URGENTE, "url",
-       r"(?<=[a-zA-Z][a-zA-Z0-9+.\-])://[^\s:/@\"'<>]{0,80}:([^\s/@\"'<>]{3,200})@[\w.\-\[]", "://", group=1),
+       r"://(?<=[a-zA-Z][a-zA-Z0-9+.\-]://)[^\s:/@\"'<>]{0,80}:([^\s/@\"'<>]{3,200})@[\w.\-\[]", "://", group=1),
     _r("history_password", URGENTE, "history",
        r"(?i)(?:--?(?:password|passwd|pwd|token|secret|api-?key|clave)[ =]+|sshpass\s+-p\s*|"
        r"\bmysql(?:dump)?\b[^\r\n|;]{0,120}?\s-p(?=\S)|\bcurl\b[^\r\n|;]{0,200}?\s(?:-u|--user)\s+[\"']?[^\s:\"']+:|"
        r"Bearer\s+|ConvertTo-SecureString\s+(?:-String\s+)?)[\"']?([^\s\"'\-][^\s\"']{3,300})",
        "pass", "pwd", "token", "secret", "key", "clave", "mysql", "curl", "bearer", "securestring",
        group=1, history_only=True),
-    _r("jwt", REVISAR, "token", _B + r"eyJ[\w\-]{10,2000}\.eyJ[\w\-]{10,4000}\.[\w\-]{20,1000}", "eyJ"),
+    _r("jwt", REVISAR, "token", r"eyJ(?<![A-Za-z0-9_]eyJ)[\w\-]{10,2000}\.eyJ[\w\-]{10,4000}\.[\w\-]{20,1000}", "eyJ"),
 )
 
 # Palabras que delatan una asignación (`DB_PASSWORD = ...`), en minúsculas.
-_WORDS = ("password", "passwd", "pwd", "passphrase", "contraseña", "contrasena", "clave", "secret", "token")
-_BEFORE_KEY = re.compile(r"(?i)(?:api|access|private|auth)[_\-]?\Z")
+_WORDS = ("password", "passwd", "pwd", "passphrase", "contraseña", "contrasena", "clave", "secret", "token",
+          *(a + sep + "key" for a in ("api", "access", "private", "auth") for sep in ("", "_", "-")))
+# Una regex por palabra: al empezar por un texto fijo, el motor salta directamente de una aparición a otra.
+_SPOTS = tuple((w, re.compile(re.escape(w) + r"(?=[\w.\-]{0,20}\\{0,7}[\"']?[ \t]{0,4}(?::|=))")) for w in _WORDS)
 # \Z y no $: con $ el nombre podría arrastrar la línea anterior, que quizá lleva una clave.
 _NAME_START = re.compile(r"[\w.\-]*\Z")
 _ASSIGNMENT = re.compile(
-    r"([\w.\-]{0,20})[\"']?[ \t]{0,4}(?::=|=>|=|:)[ \t]{0,4}"
-    r"(?:\"([^\"\r\n]{6,200})\"|'([^'\r\n]{6,200})'|([^\s\"',;]{6,200}))"
+    r"([\w.\-]{0,20})\\{0,7}[\"']?[ \t]{0,4}(?::=|=>|=|:)[ \t]{0,4}"
+    r"(?:\"([^\"\r\n]{6,200})\"|'([^'\r\n]{6,200})'|\\{1,7}\"([^\"\\\r\n]{6,200})\\|([^\s\"',;]{6,200}))"
 )
+# Un texto guardado dentro de otro (las conversaciones de los asistentes) lleva los saltos de línea escritos como \n.
+_ESCAPED_END = re.compile(r"\\+(?:[nrt]|\Z)")
 
 
 def assignments(text: str, low: str):
@@ -174,18 +303,7 @@ def assignments(text: str, low: str):
     Salta de palabra en palabra con `str.find` y solo entonces usa la regex. `low` es `text` en minúsculas y
     debe medir lo mismo.
     """
-    spots = []
-    for word in _WORDS:
-        i = low.find(word)
-        while i >= 0:
-            spots.append((i, i + len(word)))
-            i = low.find(word, i + 1)
-    i = low.find("key")
-    while i >= 0:
-        before = _BEFORE_KEY.search(text, max(0, i - 8), i)
-        if before:
-            spots.append((before.start(), i + 3))
-        i = low.find("key", i + 1)
+    spots = [m.span() for word, spot in _SPOTS if word in low for m in spot.finditer(low)]
     done = 0
     for start, end in sorted(spots):
         if start < done:
@@ -194,24 +312,45 @@ def assignments(text: str, low: str):
         if not m:
             continue
         first = _NAME_START.search(text, max(done, start - 41), start).start()
+        if first < start and text[first] in "nrt" and text[first - 1:first] == "\\":
+            first += 1
         if start - first > 40:
             continue
         done = m.end()
-        idx = 2 if m.group(2) is not None else 3 if m.group(3) is not None else 4
-        yield text[first:m.end(1)], m.group(idx), idx != 4, m.start(idx), m.end(idx)
+        idx = next(i for i in (2, 3, 4, 5) if m.group(i) is not None)
+        value = m.group(idx)
+        if idx == 5:
+            value = _ESCAPED_END.split(value, maxsplit=1)[0]
+            if len(value) < 6:
+                done = m.start(idx) + len(value)
+                continue
+        yield text[first:m.end(1)], value, idx != 5, m.start(idx), m.start(idx) + len(value)
 
 
 _PASSWORD_NAME = re.compile(r"(?i)passw|pwd|passphrase|contrase")
 _BORING_NAME = re.compile(
     r"(?i)(?:tokens|name|type|field|label|count|limit|length|size|url|uri|path|file|expir\w*|_at|placeholder|policy|"
-    r"hash|algorithm|error|message|regex|pattern|input|title|text|hint|version|public[_\-]?key|_id|\.id)$"
+    r"hash|algorithm|error|message|regex|pattern|input|title|text|hint|version|public[_\-]?key|_id|\.id|date|time|"
+    r"encryption|validators?|hashers?|required|broker|hash_token|csrf\w*|xsrf\w*|recovery_token)$|csrf|"
+    r"(?:NEXT_PUBLIC|EXPO_PUBLIC|REACT_APP|VITE|NUXT_PUBLIC|GATSBY)_"  # estas viajan al navegador: son públicas
 )
 _PLACEHOLDER = re.compile(
     r"(?i)example|ejemplo|changeme|change_me|cambiar|cambiame|placeholder|dummy|redacted|your[_\-]?|"
     r"tu[_\-](?:clave|token|pass|contra)|x{4,}|\*{3,}|\.{3}|•|_here\b|^(?:password|passwd|secret|token|null|none|"
     r"undefined|true|false|string|required|optional|contraseña)$|^(.)\1+$"
 )
-_REFERENCE = re.compile(r"(?i)^[$%@&]|\$\{|\$\(|\{\{|[<>()]|\benv[.:\[]|environ|getenv|^(?:/|[a-z]:\\|\.{1,2}/|https?://)")
+_REFERENCE = re.compile(
+    r"(?i)^[$%@&]|\$\{|\$\(|\{\{|^\{\w*\}|[<>()\[\]]|\benv[.:\[]|environ|getenv|^(?:/|[a-z]:\\|\.{1,2}/|https?://)|"
+    r"^\d{4}-\d\d-\d\d(?:[T ]|$)|^\\{0,2}[A-Za-z]+(?:\\{1,2}[A-Za-z]+)+$|::"  # fechas y nombres de clases
+)
+# Las de los tutoriales: `secret`, `postgres`, `admin123`, `mysecretpassword`...
+_TRIVIAL = re.compile(
+    r"(?i)^(?:my|your|the|super|strong|some|new|old)?[_\-]?(?:secret|password|passwd|pass|pwd|admin|root|user|postgres|"
+    r"mysql|mongo|redis|test|testing|demo|dev|local|guest|foo|bar|hunter|scott|tiger|abc|qwerty|hello)?[_\-]?"
+    r"(?:password|pass|pwd|key|token|secret)?[_\-!@#]?(?:\d{0,3}|1234\d{0,5})[!@#]?$"
+)
+# Dónde está escrito cambia lo que hace falta para creérselo.
+CONFIG, CODE, PROSE = "config", "code", "prose"
 
 
 def entropy(value: str) -> float:
@@ -223,13 +362,71 @@ def is_placeholder(value: str) -> bool:
     return bool(_PLACEHOLDER.search(value) or _REFERENCE.search(value))
 
 
-def generic_is_real(name: str, value: str, quoted: bool, code: bool) -> bool:
+def is_trivial(value: str) -> bool:
+    return bool(_TRIVIAL.match(value))
+
+
+def expired_jwt(token: str) -> bool:
+    """Un JWT dice en claro cuándo caduca. Si ya ha caducado no sirve para entrar en ningún sitio."""
+    try:
+        part = token.split(".")[1]
+        exp = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))).get("exp")
+        return isinstance(exp, (int, float)) and exp < time.time()
+    except (ValueError, AttributeError, IndexError):
+        return False
+
+
+def ssh_is_open(block: str) -> bool:
+    """¿Está sin contraseña esta clave privada? El propio formato lo indica en la cabecera."""
+    if "OPENSSH" in block[:40]:
+        body = re.sub(r"\\[nr]|\s", "", block.split("-----")[2] if block.count("-----") > 1 else "")[:64]
+        try:
+            raw = base64.b64decode(body[:len(body) // 4 * 4])
+        except ValueError:
+            return False
+        return raw.startswith(b"openssh-key-v1\0\0\0\0\x04none")
+    return "ENCRYPTED" not in block[:200] and "PGP" not in block[:40]
+
+
+def generic_is_real(name: str, value: str, quoted: bool, style: str, test: bool = False) -> bool:
     """Filtro contra falsos positivos: `password = getPassword()` no es una contraseña."""
     if _BORING_NAME.search(name) or is_placeholder(value):
         return False
-    if code and not quoted:
+    if style == CODE and not quoted:
+        return False
+    if (test or style == PROSE) and is_trivial(value):
         return False
     if _PASSWORD_NAME.search(name):
-        return not code or (" " not in value and bool(re.search(r"[^A-Za-z_.\-]", value)))
+        if " " in value and not re.search(r"\d", value):
+            return False  # una frase o la traducción de un formulario
+        if style == CONFIG:
+            return True
+        if style == PROSE and not (value[0].isalnum() and re.search(r"[0-9]", value) and not re.search(r"[\\|`*]", value)):
+            return False
+        return " " not in value and bool(re.search(r"[^A-Za-z_.\-]", value))
     return (len(value) >= 16 and " " not in value and entropy(value) >= 3.2
             and bool(re.search(r"\d", value)) and bool(re.search(r"[A-Za-z]", value)))
+
+
+REASONS = {
+    "generic": "Un nombre que suena a contraseña o clave va seguido de un valor que parece real.",
+    "private_key": "Tiene la cabecera y el contenido de una clave privada.",
+    "ssh_open": "La cabecera de la clave indica que no está cifrada.",
+    "url_password": "Hay una dirección con la forma usuario:contraseña@servidor.",
+    "history_password": "Un comando lleva la contraseña o el token escritos al lado.",
+    "jwt": "Hay un token de sesión (JWT) que no consta como caducado.",
+    "docker": "El archivo de Docker guarda el acceso a un registro de imágenes.",
+    "certificate": "La extensión del archivo es la de un certificado con clave privada.",
+    "password_file": "El nombre del archivo habla de contraseñas.",
+    "dump": "Es una copia de base de datos en Descargas o en el Escritorio.",
+    "password_export": "Las columnas o el nombre son los de una exportación de contraseñas.",
+    "har": "Es una grabación de tráfico web que incluye cookies o permisos de acceso.",
+    "cookies": "Tiene el formato de las cookies exportadas de un navegador.",
+    "storage_state": "Guarda cookies de sesión para automatizar un navegador.",
+    "rdp": "Es un acceso a Escritorio remoto con la contraseña guardada.",
+    "browser_profile": "La carpeta tiene la estructura de un navegador y contiene cookies.",
+}
+
+
+def reason(rule: str) -> str:
+    return REASONS.get(rule, "El texto tiene el formato exacto de las claves de este servicio.")

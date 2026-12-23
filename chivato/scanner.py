@@ -1,8 +1,12 @@
 """Recorre carpetas y busca claves. Solo lee: nunca modifica ni guarda lo que encuentra.
 
 El valor de una clave no sale de `scan_text`: hacia fuera solo van la ruta, la línea y el tipo.
+
+El trabajo se hace en procesos aparte con la prioridad más baja de Windows. Así la ventana no se congela y el resto
+del PC tiene preferencia. `Scanner.run` solo reparte carpetas y junta resultados.
 """
 
+import multiprocessing as mp
 import os
 import queue
 import re
@@ -10,37 +14,52 @@ import stat
 import subprocess
 import sys
 import threading
+import time
+from array import array
+from bisect import bisect
 from dataclasses import asdict, dataclass, field
+from functools import lru_cache
+from hashlib import blake2b
 from pathlib import Path
 
 from . import rules
-from .rules import EN_SU_SITIO, REVISAR, URGENTE
+from .rules import CODE, CONFIG, EN_SU_SITIO, PROSE, REVISAR, URGENTE
 
 MAX_BYTES = 5 * 1024 * 1024
 MAX_LINES = 20
-# Casi todo el tiempo se va en esperar al disco (y al antivirus), así que se leen varias carpetas a la vez.
-WORKERS, WORKERS_NETWORK = 8, 16
-BATCH = 64
+THREADS = 4  # por proceso: casi todo es esperar al disco, y más aún en Ubuntu
+BATCH, BATCH_BYTES = 64, 2 * 1024 * 1024
+MAX_CLEAN = 3_000_000
 
 SKIP_DIRS = {
     "node_modules", "__pycache__", "site-packages", "venv", ".venv", ".venvs", ".tox", ".cache", ".npm", ".bun",
     ".nuget", ".cargo", ".rustup", ".gradle", ".m2", ".vscode-server", ".chivato", "appdata", "vendor",
-    "$recycle.bin", "system volume information", ".next", ".nuxt", ".mypy_cache", ".pytest_cache",
+    "$recycle.bin", "system volume information", ".next", ".nuxt", ".mypy_cache", ".pytest_cache", "zxcvbndata",
 }
 SKIP_NAMES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "composer.lock", "poetry.lock", "uv.lock", "cargo.lock"}
 SKIP_EXT = set(
     ".png .jpg .jpeg .gif .webp .ico .bmp .tif .tiff .heic .psd .mp3 .wav .flac .ogg .mp4 .mkv .avi .mov .webm "
     ".zip .rar .7z .gz .tar .xz .iso .vhdx .exe .dll .msi .sys .so .pyd .pyc .class .jar .woff .woff2 .ttf .otf "
-    ".pdf .docx .xlsx .pptx .doc .xls .ppt .db .sqlite .sqlite3 .bin .dat .pak .map .svg".split()
+    ".pdf .docx .xlsx .pptx .doc .xls .ppt .db .sqlite .sqlite3 .bin .dat .pak .map .svg .1pux .upk .bank .blend .fbx "
+    ".onnx .safetensors .parquet .node .wasm .lib .obj .pdb .o .a .apk .aab .dex .cab .mui .etl".split()
 )
 CODE_EXT = set(
-    ".py .js .mjs .cjs .ts .tsx .jsx .php .java .cs .go .rb .c .h .cpp .hpp .rs .kt .swift .vue .svelte .html .css "
-    ".scss .ps1 .psm1 .sh .lua .dart .sql".split()
+    ".py .pyi .js .mjs .cjs .ts .mts .cts .tsx .jsx .php .java .cs .go .rb .c .h .cpp .hpp .rs .kt .swift .vue .svelte "
+    ".html .css .scss .ps1 .psm1 .sh .lua .dart .sql".split()
 )
+PROSE_EXT = {".md", ".mdx", ".rst", ".jsonl", ".log"}
 CERT_EXT = {".pfx", ".p12", ".jks", ".keystore", ".ppk"}
 DOC_EXT = {".txt", ".md", ".csv", ".xlsx", ".xls", ".docx", ".doc", ".odt", ".ods", ".pdf", ".rtf"}
 PASSWORD_FILE = re.compile(r"(?i)passwords?|contrase(?:ñ|n)as?|(?:^|[\W_])claves?(?:[\W_]|$)")
+PASSWORD_EXPORT = re.compile(
+    r"(?i)^(?:bitwarden_export|lastpass_export|.*\.1pux$|(?:google |microsoft )?(?:chrome|edge|brave|firefox|opera)"
+    r"[ _\-](?:passwords|contraseñas).*\.(?:csv|json)$)")
 EXAMPLE_FILE = re.compile(r"(?i)\.(?:example|sample|template|dist)(?:\.|$)|\.env\.(?:ejemplo)$")
+TEST_FILE = re.compile(r"(?i)[\\/](?:tests?|__tests__|specs?|fixtures|mocks?|examples?)[\\/]|[\\/]test_[^\\/]*$|\.(?:test|spec)\.")
+AI_CHAT = re.compile(r"(?i)[\\/]\.(?:claude[\\/](?:projects|file-history|history)|codex[\\/](?:sessions|history|archived)|"
+                     r"gemini[\\/].*[\\/]brain)")
+# Material que instalan los asistentes, lleno de ejemplos.
+AI_DOCS = re.compile(r"(?i)[\\/]\.(?:claude|codex|agents|gemini|copilot|opencode|cursor)[\\/](?:.*[\\/])?(?:plugins|skills)$")
 HISTORY_NAMES = {".bash_history", ".zsh_history", ".python_history", ".psql_history", ".mysql_history",
                  ".node_repl_history"}
 CLOUD_DIR = re.compile(r"(?i)[\\/](?:onedrive[^\\/]*|dropbox|google ?drive|mi unidad|icloud ?drive)[\\/]")
@@ -48,8 +67,8 @@ EXPOSED_DIR = re.compile(r"(?i)[\\/](?:downloads|descargas|desktop|escritorio)[\
 # Sitios donde los propios programas guardan sus claves.
 EXPECTED = re.compile(
     r"(?i)[\\/](?:\.ssh[\\/][^\\/]+|\.gnupg[\\/].+|\.aws[\\/](?:credentials|config|sso[\\/].+)|\.azure[\\/].+|"
-    r"\.kube[\\/]config|\.docker[\\/]config\.json|\.claude[\\/]\.credentials\.json|\.codex[\\/]auth\.json|"
-    r"\.config[\\/]gh[\\/]hosts\.yml|\.npmrc|\.pypirc)$"
+    r"\.kube[\\/]config|\.docker[\\/]config\.json|\.claude[\\/](?:\.credentials\.json|sessions[\\/].+)|\.codex[\\/]auth\.json|"
+    r"\.config[\\/]gh[\\/]hosts\.yml|\.npmrc|\.pypirc|ngrok\.yml)$"
 )
 LX_SYMLINK = 0xA000001D  # enlace de Linux visto desde Windows
 CLOUD_ONLY = 0x1000 | 0x40000 | 0x400000  # archivos que habría que descargar para leer
@@ -66,6 +85,7 @@ class Finding:
     lines: list[int] = field(default_factory=list)
     names: list[str] = field(default_factory=list)
     note: str = ""
+    reason: str = ""
 
     @property
     def id(self) -> str:
@@ -82,7 +102,7 @@ class Area:
     label: str
     hint: str
     paths: list[str]
-    kind: str = "folder"  # folder | terminal
+    kind: str = "folder"  # folder | terminal | programs
 
 
 @dataclass
@@ -94,12 +114,69 @@ class Result:
     files: int = 0
     too_big: int = 0
     cloud_only: int = 0
+    unchanged: int = 0
     cancelled: bool = False
 
 
+@dataclass
+class Task:
+    kind: str  # folder | files | env | programs
+    area: str
+    folder: str = ""
+    files: list = field(default_factory=list)
+    root: bool = False
+
+
+@dataclass
+class Batch:
+    """Lo que devuelve un trabajador por cada tarea."""
+    task: Task
+    findings: list[Finding] = field(default_factory=list)
+    todo: list[Task] = field(default_factory=list)
+    unreadable: list[str] = field(default_factory=list)
+    clean: list[int] = field(default_factory=list)
+    files: int = 0
+    too_big: int = 0
+    cloud_only: int = 0
+    unchanged: int = 0
+    failed: bool = False
+    error: str = ""
+
+
+# --- memoria de archivos sin novedad ------------------------------------------
+@lru_cache(1)
+def version() -> str:
+    """Cambia cuando cambian los filtros: entonces hay que volver a mirarlo todo."""
+    here = Path(__file__).parent
+    return blake2b(b"".join((here / f).read_bytes() for f in ("rules.py", "scanner.py", "huecos.py")), digest_size=8).hexdigest()
+
+
+def fingerprint(path: str, size: int, mtime: int) -> int:
+    key = f"{path}|{size}|{mtime}|{version()}".encode("utf-8", "surrogatepass")
+    return int.from_bytes(blake2b(key, digest_size=8).digest(), "little")
+
+
+def load_clean(file: str | None) -> set[int]:
+    data = array("Q")
+    if file:
+        try:
+            data.frombytes(Path(file).read_bytes())
+        except (OSError, ValueError):
+            return set()
+    return set(data)
+
+
+def save_clean(file: str, clean: set[int]) -> None:
+    tmp = Path(file).with_suffix(".tmp")
+    tmp.parent.mkdir(parents=True, exist_ok=True)
+    tmp.write_bytes(array("Q", clean).tobytes())
+    os.replace(tmp, file)
+
+
+# --- análisis de un archivo ---------------------------------------------------
 def is_history(path: str) -> bool:
-    p = Path(path)
-    return p.name.lower() in HISTORY_NAMES or p.parent.name.lower() == "psreadline"
+    folder, name = os.path.split(path)
+    return name.lower() in HISTORY_NAMES or os.path.basename(folder).lower() == "psreadline"
 
 
 def _decode(data: bytes) -> str | None:
@@ -113,20 +190,57 @@ def _decode(data: bytes) -> str | None:
         return data.decode("cp1252", "replace")
 
 
+_ESCAPE = re.compile(r"\\+[nrt]")
+_LOCAL_HOST = re.compile(r"(?i)localhost|127\.0\.0\.1|\[::1|host\.docker\.internal")
+_PLAIN_HOST = re.compile(r"[\w\-]+(?![\w.\-])")  # sin puntos: el nombre de un contenedor
+_HAR = re.compile(r'(?i)"name"\s*:\s*"(?:cookie|set-cookie|authorization)"')
+_STORAGE = re.compile(r'"cookies"\s*:\s*\[\s*\{')
+
+
+def _session_or_export(text: str, path: str, ext: str) -> tuple[str, str, str] | None:
+    """Archivos que son, enteros, una sesión o una lista de contraseñas: (regla, guía, gravedad)."""
+    if ext == ".har":
+        return ("har", "session_file", URGENTE if EXPOSED_DIR.search(path) else REVISAR) if _HAR.search(text) else None
+    if text.startswith(("# Netscape HTTP Cookie File", "# HTTP Cookie File")):
+        return "cookies", "session_file", URGENTE
+    if ext == ".json" and '"httpOnly"' in text and _STORAGE.search(text):
+        return "storage_state", "session_file", REVISAR
+    if ext == ".rdp" and "password 51:b:" in text:
+        return "rdp", "weak_store", REVISAR
+    if ext == ".csv":
+        head, _, rest = text.partition("\n")
+        columns = {c.strip().strip('"').lower() for c in re.split("[,;\t]", head[:1000])}
+        if rest.strip() and columns & {"password", "contraseña", "login_password"} and columns & {
+                "url", "username", "login_username", "website", "login_uri", "usuario"}:
+            return "password_export", "password_export", URGENTE
+    return None
+
+
 def scan_text(text: str, path: str, area: str) -> list[Finding]:
-    low = text.replace("\u0130", "i").lower()  # la única letra que cambia de tamaño y descuadraría las posiciones
-    history = is_history(path)
     name = os.path.basename(path)
-    taken: list[tuple[int, int]] = []
+    ext = os.path.splitext(name)[1].lower()
+    special = _session_or_export(text, path, ext)
+    if special:
+        rule, guide, severity = special
+        return [Finding(path, rule, guide, severity, area, reason=rules.reason(rule))]
+
+    if ext in (".json", ".jsonl") and "\\" in text:
+        text = _ESCAPE.sub(lambda m: "\v".rjust(len(m[0])), text)  # misma longitud, mismas líneas
+    low = text.replace("\u0130", "i").lower()  # la única letra que cambia de tamaño y descuadraría las posiciones
+    history, chat, test = is_history(path), bool(AI_CHAT.search(path)), bool(TEST_FILE.search(path))
+    style = PROSE if chat or ext in PROSE_EXT else CODE if ext in CODE_EXT else CONFIG
+    taken: list[tuple[int, int]] = []  # siempre en orden y sin solaparse
     found: dict[str, Finding] = {}
 
     def add(rule_id, guide, severity, start, end, var=""):
-        if any(start < e and end > s for s, e in taken):
+        i = bisect(taken, (start, end))
+        if i and taken[i - 1][1] > start or i < len(taken) and taken[i][0] < end:
             return
-        taken.append((start, end))
+        taken.insert(i, (start, end))
         f = found.get(rule_id)
         if f is None:
-            f = found[rule_id] = Finding(path, rule_id, "history" if history else guide, severity, area, 0)
+            guide = "history" if history else "ai_chat" if chat else "log" if ext == ".log" else guide
+            f = found[rule_id] = Finding(path, rule_id, guide, severity, area, 0, reason=rules.reason(rule_id))
         f.count += 1
         if len(f.lines) < MAX_LINES:
             f.lines.append(text.count("\n", 0, start) + 1)
@@ -144,17 +258,28 @@ def scan_text(text: str, path: str, area: str) -> list[Finding]:
             continue
         for m in rule.pattern.finditer(text):
             value = m.group(rule.group)
-            if rule.id != "private_key" and rules.is_placeholder(value):
+            rule_id, guide, severity = rule.id, rule.guide, rule.severity
+            if rule_id == "private_key":
+                if guide == "private_key" and EXPECTED.search(path) and rules.ssh_is_open(text[m.start():m.start() + 400]):
+                    rule_id = guide = "ssh_open"
+            elif rules.is_placeholder(value):
                 continue
-            severity = rule.severity
-            if rule.id == "url_password" and re.match(r"(?:localhost|127\.0\.0\.1|\[::1)", text[m.end() - 1:m.end() + 12]):
-                severity = REVISAR
-            add(rule.id, rule.guide, severity, *m.span(rule.group))
+            elif rule_id == "jwt":
+                line = text[text.rfind("\n", 0, m.start()) + 1:m.start()][-80:]
+                if rules.expired_jwt(value) or re.search(r"(?:NEXT_PUBLIC|EXPO_PUBLIC|REACT_APP|VITE|NUXT_PUBLIC)_", line):
+                    continue
+            elif rule_id == "url_password":
+                host = m.end() - 1
+                near = bool(_LOCAL_HOST.match(text, host) or _PLAIN_HOST.match(text, host))
+                if text[max(0, m.start() - 6):m.start()] == "dotenv" or rules.is_trivial(value) and (near or test or style == PROSE):
+                    continue
+                if near or test:
+                    severity = REVISAR
+            add(rule_id, guide, severity, *m.span(rule.group))
 
     if not EXAMPLE_FILE.search(name):
-        code = os.path.splitext(name)[1].lower() in CODE_EXT
         for var, value, quoted, start, end in rules.assignments(text, low):
-            if rules.generic_is_real(var, value, quoted, code):
+            if rules.generic_is_real(var, value, quoted, style, test):
                 add("generic", "password", REVISAR, start, end, var=var)
     return list(found.values())
 
@@ -163,19 +288,24 @@ def _file_findings(path: str, area: str) -> list[Finding]:
     """Avisos que dependen solo del nombre del archivo."""
     name = os.path.basename(path)
     ext = os.path.splitext(name)[1].lower()
+    rule = ""
     if ext in CERT_EXT:
-        return [Finding(path, "certificate", "certificate", REVISAR, area)]
-    if ext in DOC_EXT and PASSWORD_FILE.search(name):
-        return [Finding(path, "password_file", "password_file", REVISAR, area)]
-    if ext in {".sql", ".dump", ".bak"} and EXPOSED_DIR.search(path):
-        return [Finding(path, "dump", "dump", REVISAR, area)]
-    return []
+        rule, severity = "certificate", REVISAR
+    elif PASSWORD_EXPORT.match(name):
+        rule, severity = "password_export", URGENTE
+    elif ext in DOC_EXT and PASSWORD_FILE.search(name):
+        rule, severity = "password_file", REVISAR
+    elif ext in {".sql", ".dump", ".bak"} and EXPOSED_DIR.search(path):
+        rule, severity = "dump", REVISAR
+    return [Finding(path, rule, rule, severity, area, reason=rules.reason(rule))] if rule else []
 
 
 def _apply_location(f: Finding) -> Finding:
     if CLOUD_DIR.search(f.path):
         f.severity = URGENTE
         f.note = "Está en una carpeta que se sincroniza con la nube, así que hay copias fuera de este PC."
+    elif f.rule == "ssh_open":
+        f.severity = REVISAR
     elif EXPECTED.search(f.path):
         f.severity = EN_SU_SITIO
         f.note = "Es el sitio donde el programa guarda esta clave. No hace falta moverla, solo no la compartas."
@@ -183,80 +313,53 @@ def _apply_location(f: Finding) -> Finding:
         f.note = "Está en Descargas o en el Escritorio, donde es fácil olvidarla o compartirla sin querer."
     elif os.path.basename(f.path).lower().startswith(".env"):
         f.note = "Los archivos .env suelen guardar claves de proyectos. Lo importante es que no se suba a Git."
+    elif TEST_FILE.search(f.path):
+        f.note = "Está en una carpeta de pruebas o ejemplos, así que puede ser inventada."
     return f
 
 
-class Scanner:
-    def __init__(self, progress=None, cancel: threading.Event | None = None):
-        self.progress = progress or (lambda files, found, where: None)
-        self.cancel = cancel or threading.Event()
-        self.result = Result()
-        self._seen: set[str] = set()
-        self._lock = threading.Lock()
+# --- trabajadores -------------------------------------------------------------
+class Worker:
+    """Hace tareas sueltas. No sabe nada del resto de la búsqueda."""
 
-    def run(self, areas: list[Area]) -> Result:
-        for area in areas:
-            if self.cancel.is_set():
-                break
-            self.result.areas.append(area.key)
-            if area.kind == "terminal":
-                self._environment(area.key)
-            for path in area.paths:
-                if os.path.isfile(path):
-                    self._file(path, area.key)
-                elif os.path.isdir(path):
-                    self._walk(path, area)
-                elif area.key not in self.result.failed_areas:
-                    self.result.failed_areas.append(area.key)
-        self.result.cancelled = self.cancel.is_set()
-        order = {URGENTE: 0, REVISAR: 1, EN_SU_SITIO: 2}
-        # Lista nueva y no .sort(): la ventana puede estar leyéndola desde otro hilo.
-        self.result.findings = sorted(self.result.findings, key=lambda f: (order[f.severity], f.path.lower()))
-        return self.result
+    def __init__(self, skip: set[str], clean: set[int]):
+        self.skip, self.clean = skip, clean
 
-    def _walk(self, root: str, area: Area) -> None:
-        """Reparte carpetas y grupos de archivos entre varios hilos."""
-        # El último en entrar sale primero: así la cola no crece con todo el disco.
-        tasks: queue.LifoQueue = queue.LifoQueue()
-        errors: list[Exception] = []
+    def do(self, task: Task) -> Batch:
+        out = Batch(task)
+        try:
+            if task.kind == "folder":
+                self._folder(task, out)
+            elif task.kind == "files":
+                self._files(task.files, task, out)
+            elif task.kind == "env":
+                self._environment(task, out)
+            else:
+                from . import huecos
+                out.findings = huecos.audit(task.area)
+        except Exception as e:
+            out.error = type(e).__name__  # sin el mensaje: podría llevar texto del archivo
+        return out
 
-        def work():
-            while (task := tasks.get()) is not None:
-                try:
-                    if not self.cancel.is_set() and not errors:
-                        folder, files = task
-                        if files is None:
-                            self._folder(folder, root, area, tasks)
-                        else:
-                            self._files(files, folder, area)
-                except Exception as e:
-                    errors.append(e)
-                finally:
-                    tasks.task_done()
-
-        count = WORKERS_NETWORK if root.startswith("\\\\") else WORKERS  # Ubuntu se lee como si fuera red
-        threads = [threading.Thread(target=work, daemon=True) for _ in range(count)]
-        tasks.put((root, None))
-        for t in threads:
-            t.start()
-        tasks.join()
-        for _ in threads:
-            tasks.put(None)
-        for t in threads:
-            t.join()
-        if errors:
-            raise errors[0]
-
-    def _folder(self, folder: str, root: str, area: Area, tasks: queue.LifoQueue) -> None:
+    def _folder(self, task: Task, out: Batch) -> None:
+        folder = task.folder
         try:
             with os.scandir(folder) as it:
                 entries = list(it)
         except OSError:
-            with self._lock:
-                self.result.unreadable.add(folder.lower())
-                if folder == root and area.key not in self.result.failed_areas:
-                    self.result.failed_areas.append(area.key)
+            out.unreadable.append(folder.lower())
+            out.failed = task.root
             return
+        names = {e.name for e in entries}
+        if "Preferences" in names and names & {"Secure Preferences", "Network", "GPUCache"}:
+            return  # interior de un navegador: miles de tokens internos que no son tuyos
+        if "Local State" in names and any(n == "Default" or n.startswith("Profile ") for n in names):
+            if any(os.path.isfile(os.path.join(folder, n, c)) for n in names if n == "Default" or n.startswith("Profile ")
+                   for c in (r"Network/Cookies", "Cookies")):
+                out.findings.append(_apply_location(Finding(folder, "browser_profile", "browser_profile", REVISAR, task.area,
+                                                            reason=rules.reason("browser_profile"))))
+            return
+        parent = os.path.basename(folder).lower()
         files = []
         for entry in entries:
             try:
@@ -270,62 +373,234 @@ class Scanner:
                         config = os.path.join(entry.path, "config")
                         if os.path.isfile(config):
                             files.append((config, None))
-                    elif name not in SKIP_DIRS and not (name == "extensions" and ".vscode" in folder.lower()):
-                        tasks.put((entry.path, None))
+                    elif not (name in SKIP_DIRS or name == "extensions" and parent.startswith(".")
+                              or name == "framework" and parent == "storage"
+                              or name.startswith("python3") and parent == "lib"
+                              or name in ("plugins", "skills") and AI_DOCS.search(entry.path)):
+                        out.todo.append(Task("folder", task.area, entry.path))
                 elif stat.S_ISREG(info.st_mode):
-                    files.append((entry.path, info))
+                    if not self.skip or os.path.normcase(entry.path) not in self.skip:
+                        files.append((entry.path, (info.st_size, info.st_mtime_ns, getattr(info, "st_file_attributes", 0))))
             except OSError:
-                with self._lock:
-                    self.result.unreadable.add(entry.path.lower())
-        for i in range(BATCH, len(files), BATCH):
-            tasks.put((folder, files[i:i + BATCH]))
-        self._files(files[:BATCH], folder, area)
+                out.unreadable.append(entry.path.lower())
+        groups, size = [[]], 0
+        for file in files:
+            weight = min(file[1][0], MAX_BYTES) if file[1] else 0
+            if groups[-1] and (len(groups[-1]) >= BATCH or size + weight > BATCH_BYTES):
+                groups.append([])
+                size = 0
+            groups[-1].append(file)
+            size += weight
+        out.todo += [Task("files", task.area, folder, g) for g in groups[1:]]
+        self._files(groups[0], task, out)
 
-    def _files(self, files: list, folder: str, area: Area) -> None:
+    def _files(self, files: list, task: Task, out: Batch) -> None:
         for path, info in files:
-            if self.cancel.is_set():
-                return
-            self._file(path, area.key, info)
-        self.progress(self.result.files, len(self.result.findings), folder)
+            out.files += 1
+            try:
+                self._file(path, info, task.area, out)
+            except OSError:
+                out.unreadable.append(path.lower())
 
-    def _file(self, path: str, area: str, info: os.stat_result | None = None) -> None:
-        key = os.path.normcase(os.path.abspath(path))
-        with self._lock:
-            if key in self._seen:
-                return
-            self._seen.add(key)
-            self.result.files += 1
+    def _file(self, path: str, info: tuple | None, area: str, out: Batch) -> None:
         found = _file_findings(path, area)
+        out.findings += [_apply_location(f) for f in found]
         name = os.path.basename(path).lower()
         ext = os.path.splitext(name)[1]
-        missed = ""
-        if not (ext in SKIP_EXT or ext in CERT_EXT or name in SKIP_NAMES or name.endswith((".min.js", ".min.css"))):
-            try:
-                info = info or os.stat(path)
-                if getattr(info, "st_file_attributes", 0) & CLOUD_ONLY:
-                    missed = "cloud"
-                elif info.st_size > MAX_BYTES and not is_history(path):
-                    missed = "big"
-                elif info.st_size:
-                    with open(path, "rb", buffering=0) as fh:
-                        text = _decode(fh.read())
-                    if text:
-                        found += scan_text(text, path, area)
-            except OSError:
-                missed = "unreadable"
-        if found or missed:
-            with self._lock:
-                self.result.findings += [_apply_location(f) for f in found]
-                self.result.cloud_only += missed == "cloud"
-                self.result.too_big += missed == "big"
-                if missed == "unreadable":
-                    self.result.unreadable.add(path.lower())
+        if ext in SKIP_EXT or ext in CERT_EXT or name in SKIP_NAMES or name.endswith((".min.js", ".min.css")):
+            return
+        if info is None:
+            s = os.stat(path)
+            info = s.st_size, s.st_mtime_ns, getattr(s, "st_file_attributes", 0)
+        size, mtime, attributes = info
+        if not size:
+            return
+        if attributes & CLOUD_ONLY:
+            out.cloud_only += 1
+            return
+        if size > MAX_BYTES and ext != ".har" and not is_history(path):
+            out.too_big += 1
+            return
+        mark = fingerprint(path, size, mtime)
+        if mark in self.clean:
+            out.unchanged += 1
+            out.clean.append(mark)
+            return
+        with open(path, "rb", buffering=0) as fh:
+            text = _decode(fh.read(MAX_BYTES) if ext == ".har" else fh.read())
+        inside = scan_text(text, path, area) if text else []
+        if inside:
+            if any(f.rule == "password_export" for f in found):
+                inside = []
+            out.findings += [_apply_location(f) for f in inside]
+        else:
+            out.clean.append(mark)
 
-    def _environment(self, area: str) -> None:
+    @staticmethod
+    def _environment(task: Task, out: Batch) -> None:
         for name, value in user_environment().items():
-            for f in scan_text(f"{name}={value}", f"Variable de entorno: {name}", area):
+            for f in scan_text(f"{name}={value}", f"Variable de entorno: {name}", task.area):
                 f.lines = []
-                self.result.findings.append(f)
+                out.findings.append(f)
+
+
+def _loop(worker: Worker, tasks, out, alive=lambda: True) -> None:
+    while True:
+        try:
+            task = tasks.get(timeout=2)
+        except queue.Empty:
+            if alive():
+                continue
+            return
+        if task is None:
+            return
+        out.put(worker.do(task))
+
+
+def _low_priority() -> None:
+    """CPU y disco solo cuando nadie más los necesita."""
+    if sys.platform != "win32":
+        os.nice(19)
+        return
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.WinDLL("kernel32")
+    kernel.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel.SetPriorityClass.argtypes = wintypes.HANDLE, wintypes.DWORD
+    me = kernel.GetCurrentProcess()
+    kernel.SetPriorityClass(me, 0x40)  # IDLE_PRIORITY_CLASS
+    low = wintypes.ULONG(1)
+    ntdll = ctypes.WinDLL("ntdll")
+    ntdll.NtSetInformationProcess.argtypes = wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.ULONG
+    ntdll.NtSetInformationProcess(me, 33, ctypes.byref(low), 4)  # ProcessIoPriority = baja
+
+
+def _process(tasks, out, skip: set[str], clean_file: str | None) -> None:
+    _low_priority()
+    worker, alive = Worker(skip, load_clean(clean_file)), mp.parent_process().is_alive
+    threads = [threading.Thread(target=_loop, args=(worker, tasks, out, alive), daemon=True) for _ in range(THREADS)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+
+class Scanner:
+    """Reparte el trabajo. `processes=0` lo hace todo en este proceso (para pruebas)."""
+
+    def __init__(self, progress=None, cancel: threading.Event | None = None, clean_file: str | None = None,
+                 processes: int | None = None):
+        self.progress = progress or (lambda files, found, where: None)
+        self.cancel = cancel or threading.Event()
+        self.clean_file = clean_file
+        self.processes = max(1, min(4, (os.cpu_count() or 4) // 4)) if processes is None else processes
+        self.result = Result()
+        self._logs: dict[str, Finding] = {}
+
+    def run(self, areas: list[Area]) -> Result:
+        r = self.result
+        pending: list[Task] = []
+        for area in areas:
+            r.areas.append(area.key)
+            if area.kind == "programs":
+                pending.append(Task("programs", area.key))
+            if area.kind == "terminal":
+                pending.append(Task("env", area.key))
+            files = [(p, None) for p in area.paths if os.path.isfile(p)]
+            if files:
+                pending.append(Task("files", area.key, "", files))
+            for p in area.paths:
+                if os.path.isdir(p):
+                    pending.append(Task("folder", area.key, p, root=True))
+                elif not os.path.isfile(p) and area.key not in r.failed_areas:
+                    r.failed_areas.append(area.key)
+        skip = {os.path.normcase(p) for t in pending if t.kind == "files" for p, _ in t.files}
+        clean: set[int] = set()
+        try:
+            self._coordinate(pending[::-1], skip, clean)
+        finally:
+            # También si se cancela: lo ya mirado no hay que repetirlo la próxima vez.
+            if self.clean_file and clean:
+                clean |= load_clean(self.clean_file)
+                save_clean(self.clean_file, clean if len(clean) < MAX_CLEAN else set())
+        r.cancelled = self.cancel.is_set()
+        order = {URGENTE: 0, REVISAR: 1, EN_SU_SITIO: 2}
+        # Lista nueva y no .sort(): la ventana puede estar leyéndola desde otro hilo.
+        r.findings = sorted(r.findings, key=lambda f: (order[f.severity], f.path.lower()))
+        return r
+
+    def _add(self, findings: list[Finding]) -> None:
+        """Los registros de un programa van juntos: diez archivos con el mismo problema son un solo aviso."""
+        for f in findings:
+            if f.guide == "log":
+                f.path, f.lines = os.path.dirname(f.path), []
+                same = self._logs.setdefault(f.id, f)
+                if same is not f:
+                    same.count += f.count
+                    same.names += [n for n in f.names if n not in same.names][:5 - len(same.names)]
+                    continue
+            self.result.findings.append(f)
+
+    def _coordinate(self, pending: list[Task], skip: set[str], clean: set[int]) -> None:
+        r = self.result
+        if self.processes:
+            ctx = mp.get_context("spawn")
+            tasks, out = ctx.Queue(), ctx.Queue()
+            crew = [ctx.Process(target=_process, args=(tasks, out, skip, self.clean_file), daemon=True)
+                    for _ in range(self.processes)]
+        else:
+            tasks, out = queue.Queue(), queue.Queue()
+            worker = Worker(skip, load_clean(self.clean_file))
+            crew = [threading.Thread(target=_loop, args=(worker, tasks, out), daemon=True) for _ in range(THREADS)]
+        for member in crew:
+            member.start()
+        most = max(1, self.processes) * THREADS * 2
+        busy, seen = 0, set()
+        try:
+            while (pending or busy) and not self.cancel.is_set():
+                while pending and busy < most:
+                    task = pending.pop()
+                    if task.kind == "folder":
+                        key = os.path.normcase(os.path.abspath(task.folder))
+                        if key in seen:
+                            continue
+                        seen.add(key)
+                    tasks.put(task)
+                    busy += 1
+                if not busy:
+                    break
+                try:
+                    batch = out.get(timeout=.3)
+                except queue.Empty:
+                    if self.processes and not all(p.is_alive() for p in crew):
+                        raise RuntimeError("un proceso de búsqueda se ha cerrado")
+                    continue
+                busy -= 1
+                if batch.error:
+                    raise RuntimeError(batch.error)
+                pending += batch.todo
+                self._add(batch.findings)
+                r.unreadable.update(batch.unreadable)
+                r.files += batch.files
+                r.too_big += batch.too_big
+                r.cloud_only += batch.cloud_only
+                r.unchanged += batch.unchanged
+                clean.update(batch.clean)
+                if batch.failed and batch.task.area not in r.failed_areas:
+                    r.failed_areas.append(batch.task.area)
+                self.progress(r.files, len(r.findings), batch.task.folder)
+        finally:
+            if self.processes:
+                for p in crew:
+                    p.terminate()  # solo leen: se pueden cortar en cualquier momento
+                for p in crew:
+                    p.join(1)
+                for q in (tasks, out):
+                    q.cancel_join_thread()
+                    q.close()
+            else:
+                for _ in crew:
+                    tasks.put(None)
 
 
 def user_environment() -> dict[str, str]:
@@ -366,6 +641,7 @@ def default_areas() -> list[Area]:
     if appdata:
         history += sorted((Path(appdata) / "Microsoft/Windows/PowerShell/PSReadLine").glob("*.txt"))
     areas = [
+        Area("programs", "Navegador y programas", "Sesiones abiertas, extensiones, puertos...", [], "programs"),
         Area("terminal", "Historial de la terminal", "Comandos que has escrito y variables guardadas",
              [str(p) for p in history if p.is_file()], "terminal"),
         Area("home", "Mis carpetas", "Documentos, Descargas, Escritorio...", [str(home)]),
