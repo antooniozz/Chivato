@@ -68,8 +68,10 @@ EXPOSED_DIR = re.compile(r"(?i)[\\/](?:downloads|descargas|desktop|escritorio)[\
 EXPECTED = re.compile(
     r"(?i)[\\/](?:\.ssh[\\/][^\\/]+|\.gnupg[\\/].+|\.aws[\\/](?:credentials|config|sso[\\/].+)|\.azure[\\/].+|"
     r"\.kube[\\/]config|\.docker[\\/]config\.json|\.claude[\\/](?:\.credentials\.json|sessions[\\/].+)|\.codex[\\/]auth\.json|"
-    r"\.config[\\/]gh[\\/]hosts\.yml|\.npmrc|\.pypirc|ngrok\.yml)$"
+    r"\.config[\\/](?:gh[\\/]hosts\.yml|opencode[\\/]service\.json|Code[\\/]agent-host[\\/].+)|"
+    r"\.local[\\/]state[\\/]opencode[\\/]service\.json|\.npmrc|\.pypirc|ngrok\.yml)$"
 )
+GAME = re.compile(r"(?i)[\\/](?:My Games|Rockstar Games)[\\/]")
 LX_SYMLINK = 0xA000001D  # enlace de Linux visto desde Windows
 CLOUD_ONLY = 0x1000 | 0x40000 | 0x400000  # archivos que habría que descargar para leer
 
@@ -216,6 +218,9 @@ def _session_or_export(text: str, path: str, ext: str) -> tuple[str, str, str] |
     return None
 
 
+_JOINED = re.compile(r"[\"'][ \t]*\+")
+
+
 def scan_text(text: str, path: str, area: str) -> list[Finding]:
     name = os.path.basename(path)
     ext = os.path.splitext(name)[1].lower()
@@ -266,8 +271,11 @@ def scan_text(text: str, path: str, area: str) -> list[Finding]:
                 continue
             elif rule_id == "jwt":
                 line = text[text.rfind("\n", 0, m.start()) + 1:m.start()][-80:]
-                if rules.expired_jwt(value) or re.search(r"(?:NEXT_PUBLIC|EXPO_PUBLIC|REACT_APP|VITE|NUXT_PUBLIC)_", line):
+                claims = rules.jwt_claims(value)
+                if rules.harmless_jwt(claims, path) or re.search(r"(?:NEXT_PUBLIC|EXPO_PUBLIC|REACT_APP|VITE|NUXT_PUBLIC)_", line):
                     continue
+                if claims.get("role") == "service_role":
+                    rule_id, severity = "supabase_admin", URGENTE if style == CODE and not test else REVISAR
             elif rule_id == "url_password":
                 host = m.end() - 1
                 near = bool(_LOCAL_HOST.match(text, host) or _PLAIN_HOST.match(text, host))
@@ -279,6 +287,8 @@ def scan_text(text: str, path: str, area: str) -> list[Finding]:
 
     if not EXAMPLE_FILE.search(name):
         for var, value, quoted, start, end in rules.assignments(text, low):
+            if quoted and _JOINED.match(text, end):
+                continue  # `"abc" + otra`: es un trozo, no una clave entera
             if rules.generic_is_real(var, value, quoted, style, test):
                 add("generic", "password", REVISAR, start, end, var=var)
     return list(found.values())
@@ -306,6 +316,10 @@ def _apply_location(f: Finding) -> Finding:
         f.note = "Está en una carpeta que se sincroniza con la nube, así que hay copias fuera de este PC."
     elif f.rule == "ssh_open":
         f.severity = REVISAR
+    elif GAME.search(f.path) and f.guide in ("log", "browser_profile"):
+        f.severity = EN_SU_SITIO
+        f.note = ("Es el registro de un juego: suelen ser contraseñas de partida o claves de un solo uso." if f.guide == "log"
+                  else "Es el navegador interno que usa el programa del juego.")
     elif EXPECTED.search(f.path):
         f.severity = EN_SU_SITIO
         f.note = "Es el sitio donde el programa guarda esta clave. No hace falta moverla, solo no la compartas."
@@ -530,9 +544,9 @@ class Scanner:
         return r
 
     def _add(self, findings: list[Finding]) -> None:
-        """Los registros de un programa van juntos: diez archivos con el mismo problema son un solo aviso."""
+        """Los registros o las sesiones de un programa van juntos: diez archivos iguales son un solo aviso."""
         for f in findings:
-            if f.guide == "log":
+            if f.guide == "log" or f.severity == EN_SU_SITIO and f.path.endswith(".key"):
                 f.path, f.lines = os.path.dirname(f.path), []
                 same = self._logs.setdefault(f.id, f)
                 if same is not f:

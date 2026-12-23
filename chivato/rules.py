@@ -341,7 +341,7 @@ _PLACEHOLDER = re.compile(
 )
 _REFERENCE = re.compile(
     r"(?i)^[$%@&]|\$\{|\$\(|\{\{|^\{\w*\}|[<>()\[\]]|\benv[.:\[]|environ|getenv|^(?:/|[a-z]:\\|\.{1,2}/|https?://)|"
-    r"^\d{4}-\d\d-\d\d(?:[T ]|$)|^\\{0,2}[A-Za-z]+(?:\\{1,2}[A-Za-z]+)+$|::"  # fechas y nombres de clases
+    r"^\d{4}-\d\d-\d\d(?:[T ]|$)|^\\{0,4}[A-Za-z]+(?:\\{1,4}[A-Za-z]+)+$|::"  # fechas y nombres de clases
 )
 # Las de los tutoriales: `secret`, `postgres`, `admin123`, `mysecretpassword`...
 _TRIVIAL = re.compile(
@@ -366,14 +366,22 @@ def is_trivial(value: str) -> bool:
     return bool(_TRIVIAL.match(value))
 
 
-def expired_jwt(token: str) -> bool:
-    """Un JWT dice en claro cuándo caduca. Si ya ha caducado no sirve para entrar en ningún sitio."""
+def jwt_claims(token: str) -> dict:
+    """Un JWT lleva en claro para qué sirve y cuándo caduca."""
     try:
         part = token.split(".")[1]
-        exp = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))).get("exp")
-        return isinstance(exp, (int, float)) and exp < time.time()
-    except (ValueError, AttributeError, IndexError):
-        return False
+        claims = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+        return claims if isinstance(claims, dict) else {}
+    except (ValueError, IndexError):
+        return {}
+
+
+def harmless_jwt(claims: dict, path: str) -> bool:
+    """Caducado, la clave pública de Supabase o el token de muestra que trae la librería Cesium."""
+    exp = claims.get("exp")
+    return (isinstance(exp, (int, float)) and exp < time.time()
+            or claims.get("role") == "anon" and "supabase" in str(claims.get("iss"))
+            or "cesium.com" in str(claims.get("iss")) and bool(re.search(r"(?i)[\\/]cesium[\\/]", path)))
 
 
 def ssh_is_open(block: str) -> bool:
@@ -415,6 +423,7 @@ REASONS = {
     "url_password": "Hay una dirección con la forma usuario:contraseña@servidor.",
     "history_password": "Un comando lleva la contraseña o el token escritos al lado.",
     "jwt": "Hay un token de sesión (JWT) que no consta como caducado.",
+    "supabase_admin": "Es la clave maestra de Supabase (service_role): lee y cambia toda la base de datos sin permisos.",
     "docker": "El archivo de Docker guarda el acceso a un registro de imágenes.",
     "certificate": "La extensión del archivo es la de un certificado con clave privada.",
     "password_file": "El nombre del archivo habla de contraseñas.",

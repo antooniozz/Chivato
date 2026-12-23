@@ -25,9 +25,9 @@ PASSWORD = "Tr3bol" + "-Verde!92"
 PEM = "-----BEGIN OPENSSH " + "PRIVATE KEY-----\n" + RND * 3 + "\n"
 
 
-def jwt(exp):
+def jwt(exp, **more):
     part = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip("=")
-    return f"{part({'alg': 'HS256', 'typ': 'JWT'})}.{part({'sub': 'ana', 'exp': exp})}.{RND}"
+    return f"{part({'alg': 'HS256', 'typ': 'JWT'})}.{part({'sub': 'ana', 'exp': exp, **more})}.{RND}"
 
 
 def ids(text, path="notas.txt"):
@@ -64,7 +64,7 @@ class Detection(unittest.TestCase):
             ("a.md", "DB_PASSWORD=mysecretpassword"), ("a.md", "postgres://user:password@localhost/x"),
             ("a.yaml", "password_encryption: scram-sha-256"), (".env.local", "NEXT_PUBLIC_MAPBOX_TOKEN=pk." + RND),
             ("es.json", '{"Password": "Nueva Clave"}'), ("a.pyi", "password: Optional[str1]"),
-            ("a.php", "'auth.password' => 'Illuminate\\\\Auth\\\\Passwords'"), ("a.log", jwt(1000)),
+            ("a.php", "'auth.password' => 'Illuminate\\\\Auth\\\\Passwords'"), ("a.log", jwt(1000)), ("a.py", 'password = "Tr3bol" + otra'),
         ):
             with self.subTest(line):
                 self.assertEqual(set(), ids(line, path))
@@ -286,6 +286,25 @@ class Folders(unittest.TestCase):
         for key in ("motivo", "titulo", "donde", "guia"):
             self.assertTrue(notice[key], key)
         self.assertTrue(notice["guia"]["que_hacer"])
+
+    def test_public_and_master_jwt(self):
+        late = 9999999999
+        got = lambda name, **claims: [(f.rule, f.severity) for f in scan_text(f'const k = "{jwt(late, **claims)}"', name, "x")]
+        self.assertEqual([], got("a.js", role="anon", iss="supabase"))
+        self.assertEqual([("supabase_admin", URGENTE)], got("a.js", role="service_role", iss="supabase"))
+        self.assertEqual([("supabase_admin", REVISAR)], got(".env.local", role="service_role", iss="supabase"))
+        self.assertEqual([], got(r"C:\web\cesium\index.js", iss="https://api.cesium.com"))
+        self.assertEqual([("jwt", URGENTE)], [(r, URGENTE) for r, _ in got("mapa.js", iss="https://api.cesium.com")])
+
+    def test_program_keys_in_their_place(self):
+        for n in range(3):
+            self.put(f".claude/sessions/{n}.key", json.dumps({"peerToken": RND + str(n)}))
+        self.put("My Games/Juego/Logs/a.log", f"token={RND}")
+        self.put(".config/opencode/service.json", json.dumps({"password": PASSWORD}))
+        found = self.scan().findings
+        self.assertEqual([("Logs", 1), ("service.json", 1), ("sessions", 3)],
+                         sorted((Path(f.path).name, f.count) for f in found))
+        self.assertEqual({EN_SU_SITIO}, {f.severity for f in found})
 
     def test_text_inside_text(self):
         inner = "A=1\nDB_PASSWORD=" + PASSWORD + "\nTOKEN=\nB=2"
