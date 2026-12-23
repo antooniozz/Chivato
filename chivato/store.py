@@ -8,7 +8,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 
-from . import paquetes
+from . import cebo, nota, paquetes, repetidas
 from .rules import EN_SU_SITIO, REVISAR, URGENTE
 from .scanner import Finding, Result, version
 
@@ -22,13 +22,16 @@ class Store:
         self.folder = folder or data_dir()
         self.file = self.folder / "memoria.json"
         self.data = {"last": None, "known": [], "scanned": [], "ignored": {}, "selected": None, "folders": [],
-                     "offered": ["terminal", "home", "drive", "wsl"], "rules": ""}
+                     "offered": ["terminal", "home", "drive", "wsl"], "rules": "",
+                     "same": {}, "history": [], "bait": None, "emergency": []}
         self.recovered = False
         try:
             loaded = json.loads(self.file.read_text("utf-8"))
             for f in loaded.get("known", []):
                 Finding(**f)
             self.data.update(loaded)
+            if self.last and not self.data["history"]:  # memoria de una versión sin nota
+                self.data["history"] = [nota.point(counts(self.united()), self.last["when"])]
         except FileNotFoundError:
             pass
         except (OSError, ValueError, TypeError, AttributeError):
@@ -55,7 +58,22 @@ class Store:
 
     def findings(self) -> list[Finding]:
         """Avisos conocidos que no se han descartado."""
-        return [f for f in map(lambda d: Finding(**d), self.data["known"]) if not self.is_ignored(f)]
+        return [f for f in self._known() if not self.is_ignored(f)]
+
+    def united(self) -> list[Finding]:
+        """Lo mismo, con las claves repetidas en un solo aviso."""
+        return repetidas.unite(self.findings())
+
+    def _known(self) -> list[Finding]:
+        out = [Finding(**d) for d in self.data["known"]]
+        for f in out:
+            f.marks = frozenset(self.data["same"].get(f.id, ()))
+        return out
+
+    def points(self) -> list[dict]:
+        """La nota de cada búsqueda y, si ha cambiado algo desde la última, la de ahora."""
+        now = nota.point(counts(self.united()), datetime.now().isoformat(timespec="seconds"))
+        return nota.line(self.data["history"], now)
 
     def solve(self, f: Finding) -> None:
         """Quita un aviso que ya se ha arreglado."""
@@ -64,11 +82,14 @@ class Store:
         self.save()
 
     def is_ignored(self, f: Finding) -> bool:
+        if cebo.is_bait(self.data["bait"], f.path):
+            return True
         # Si en el mismo archivo aparecen más claves que cuando se descartó, vuelve a avisar.
         return f.count <= self.data["ignored"].get(f.id, 0)
 
     def ignore(self, f: Finding) -> None:
-        self.data["ignored"][f.id] = f.count
+        for one in (f, *f.also):
+            self.data["ignored"][one.id] = one.count
         self.save()
 
     def restore_ignored(self) -> None:
@@ -77,7 +98,7 @@ class Store:
 
     def record(self, result: Result, now: datetime | None = None) -> dict:
         """Compara con lo anterior y lo guarda. Lo que no se ha podido mirar no cuenta como resuelto."""
-        known = {f.id: f for f in (Finding(**d) for d in self.data["known"])}
+        known = {f.id: f for f in self._known()}
         current = {f.id: f for f in result.findings}
         checked = set(result.areas) - set(result.failed_areas)
         before = set(self.data["scanned"])
@@ -98,6 +119,7 @@ class Store:
         order = {URGENTE: 0, REVISAR: 1, EN_SU_SITIO: 2}
         merged.sort(key=lambda f: (order[f.severity], f.path.lower()))
         self.data["known"] = [f.to_dict() for f in merged]
+        self.data["same"] = repetidas.number(list(current.values()), kept)
         self.data["scanned"] = sorted(before | checked)
         self.data["rules"] = version()
         self.data["last"] = {
@@ -117,6 +139,7 @@ class Store:
             "packages": result.packages,
             "no_list": result.no_list,
         }
+        self.data["history"] = [*self.data["history"], nota.point(counts(self.united()), self.data["last"]["when"], updated)][-nota.MOST:]
         self.save()
         return self.data["last"]
 

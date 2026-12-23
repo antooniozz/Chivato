@@ -70,6 +70,7 @@ class AlertList(tk.Frame):
         self.canvas.pack(fill="both", expand=True)
         self.groups: list[tuple[str, list[Finding]]] = []
         self.new: set[str] = set()
+        self.copies: list[int] = []
         self.opened: set[str] = set()
         self.lines: list[tuple[int, int, str, Finding | None]] = []  # arriba, abajo, grupo, aviso
         self.current = -1
@@ -92,10 +93,15 @@ class AlertList(tk.Frame):
         groups: dict[str, list[Finding]] = {}
         for f in findings:
             groups.setdefault(f.guide, []).append(f)
-        if (list(groups.items()), new) == (self.groups, self.new) and opened is self.opened:
+        copies = [len(f.also) for f in findings]
+        if (list(groups.items()), new, copies) == (self.groups, self.new, self.copies) and opened is self.opened:
             return
+        self.copies = copies
         self.groups, self.new, self.opened = list(groups.items()), new, opened
         self.draw()
+
+    def _fresh(self, f: Finding) -> bool:
+        return any(one.id in self.new for one in (f, *f.also))
 
     def rows(self) -> list[Finding]:
         return [f for _, items in self.groups for f in items]
@@ -128,7 +134,7 @@ class AlertList(tk.Frame):
         for guide, items in self.groups:
             _, _, color, soft = LEVELS[items[0].severity]
             is_open, tall = guide in self.opened, px(62)
-            fresh = sum(f.id in self.new for f in items)
+            fresh = sum(map(self._fresh, items))
             n = len(self.lines)
             c.create_rectangle(0, y, width, y + tall, fill=CARD, outline="", tags=f"bg{n}")
             c.create_image(px(4), y + tall // 2, image=images["tile-" + items[0].severity], anchor="w")
@@ -150,11 +156,13 @@ class AlertList(tk.Frame):
                 for f in items:
                     n, tall = len(self.lines), px(48)
                     name, where = describe(f)
+                    if f.also:
+                        where = f"Y en {len(f.also)} {'sitio' if len(f.also) == 1 else 'sitios'} más  ·  {where}"
                     c.create_rectangle(px(32), y, width, y + tall, fill=CARD, outline="", tags=f"bg{n}")
-                    room = width - left - px(34) - (px(48) if f.id in self.new else 0)
+                    room = width - left - px(34) - (px(48) if self._fresh(f) else 0)
                     c.create_text(left, y + tall // 2 - px(9), text=self._cut(name, "name", room, True), font=self.fonts["name"], fill=TEXT, anchor="w")
                     c.create_text(left, y + tall // 2 + px(10), text=self._cut(where, "small", room, True), font=self.fonts["small"], fill=MUTED, anchor="w")
-                    if f.id in self.new:
+                    if self._fresh(f):
                         c.create_text(width - px(34), y + tall // 2, text="Nuevo", font=self.fonts["count"], fill=MAIN, anchor="e")
                     c.create_text(width - px(16), y + tall // 2, text=CLOSED, font=(ICONS, 8), fill=MUTED)
                     self.lines.append((y, y + tall, guide, f))

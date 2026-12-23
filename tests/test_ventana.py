@@ -117,7 +117,7 @@ class Window(unittest.TestCase):
             with mock.patch.object(type(app), "winfo_screenheight", lambda _: height):
                 app.show_start()
                 app.update()
-                self.assertLessEqual(app.body.winfo_reqheight() + app.px(36), app.px(678), height)
+                self.assertLessEqual(app.body.winfo_reqheight() + app.px(36), min(app.px(770), height - app.px(90)), height)
         self.assertIn("y 18 más", app.places.text.cget("text"))
         app.show_places()
         app.update()
@@ -150,12 +150,72 @@ class Window(unittest.TestCase):
         self.assertAlmostEqual(before, app.list.canvas.yview()[0], places=2)
         app._go_back()
         self.assertEqual("scan", app.screen)
-        for show in (app.show_places, app.show_guards):
+        for show in (app.show_places, app.show_guards, app.show_emergency):
             show()
             self.assertEqual(["←  Inicio"], arrow())
             app._go_back()
             self.assertEqual("start", app.screen)
         self.assertEqual([], arrow())
+
+    def test_note_plan_and_bait_screens(self):
+        app = self.app
+        self.scan.result.findings = [finding("a.txt"), finding("b.txt"), finding("c.txt", REVISAR)]
+        for f in self.scan.result.findings[:2]:
+            f.marks = frozenset({7})
+        self.scan.finish.set()
+        self.wait(lambda: app.scan is None)
+        self.assertEqual(2, len(app.findings))  # a y b son la misma clave
+        app.show_detail(app.findings[0])
+        everything = lambda w: [w, *(x for child in w.winfo_children() for x in everything(child))]
+        links = [w for w in everything(app.body) if w.winfo_class() == "Label" and "underline" in str(w.cget("font"))]
+        self.assertIn("b.txt", links[0].cget("text"))
+        links[0].event_generate("<Button-1>")
+        app.update()
+        self.assertEqual("detail", app.screen)
+
+        app.show_start()
+        app.store.solve(app.store.findings()[0])
+        app.store.solve(app.store.findings()[0])
+        app.show_start()
+        self.assertIn("▲", app.note.cget("text"))
+        app.show_note()
+        app.update()
+        app.chart.draw(50)
+        app.chart.draw()
+
+        app.show_emergency()
+        app.update()
+        app.plan["net"].set(True)
+        app._mark_step()
+        self.assertEqual(["net"], Store(app.store.folder).data["emergency"])
+        app.show_start()
+        self.assertIn("1 paso", app.help_row.text.cget("text"))
+
+    def test_bait_needs_a_yes_and_a_real_pair(self):
+        app, place = self.app, Path(self.app.store.folder) / "x" / "credentials.bak"
+        keys = "aws_access_key_id = AKIA" + "Q3EGRT7XWZPL5MNB\naws_secret_access_key = " + "h8Jk2Lm9Qw4Er7Ty1Ui5" + "Op3As6Df0Gh8Zx2Cv4Bn"
+        with (mock.patch("chivato.gui.cebo.default", lambda: place), mock.patch.object(app, "clipboard_get", lambda: self.copied),
+              mock.patch.object(app, "clipboard_clear") as clear, mock.patch("chivato.gui.messagebox") as box):
+            app.show_bait()
+            self.copied = "cualquier cosa"
+            app._place_bait()
+            box.askyesnocancel.assert_not_called()
+            self.copied, box.askyesnocancel.return_value = keys, None
+            app._place_bait()
+            self.assertFalse(place.exists())
+            clear.assert_not_called()
+            self.assertNotIn(keys[24:44], str(box.mock_calls))  # nunca entera
+            box.askyesnocancel.return_value = True
+            app._place_bait()
+            self.assertTrue(place.exists())
+            clear.assert_called_once()
+            box.askyesno.return_value = False
+            app._remove_bait()
+            self.assertTrue(place.exists())
+            box.askyesno.return_value = True
+            app._remove_bait()
+            self.assertFalse(place.exists())
+            self.assertIsNone(app.store.data["bait"])
 
     def test_guards_need_permission(self):
         for name in ("vigilar", "freno"):

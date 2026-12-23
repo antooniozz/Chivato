@@ -140,6 +140,9 @@ class Theme:
                     darkcolor="#a9c7c1", gripcount=0, width=px(8), arrowsize=px(8))
         s.map("Thin.Vertical.TScrollbar", background=[("disabled", CARD), ("active", MAIN)],
               lightcolor=[("disabled", CARD)], darkcolor=[("disabled", CARD)], bordercolor=[("disabled", CARD)])
+        s.configure("Page.Thin.Vertical.TScrollbar", troughcolor=BG, bordercolor=BG)  # sobre el fondo, no sobre una tarjeta
+        s.map("Page.Thin.Vertical.TScrollbar", background=[("disabled", BG), ("active", MAIN)], lightcolor=[("disabled", BG)],
+              darkcolor=[("disabled", BG)], bordercolor=[("disabled", BG)])
         r = px(4)
         self._box(s, "Bar.trough", r, mk("trough", LINE, BG, r))
         self._box(s, "Bar.pbar", r, mk("pbar", MAIN, LINE, r), width=px(110))

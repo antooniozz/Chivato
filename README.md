@@ -16,6 +16,10 @@ esperar a que termine la búsqueda. Recuerda la última vez y te dice qué es nu
 | --- | --- | --- |
 | ![Búsqueda en marcha con los últimos avisos encontrados](docs/img/buscando.png) | ![Avisos separados por gravedad y agrupados por tipo en acordeones](docs/img/resultados.png) | ![Un aviso con el principio de la clave, la explicación y los botones para arreglarlo](docs/img/detalle.png) |
 
+| Tu nota | Creo que me han robado | Clave cebo |
+| --- | --- | --- |
+| ![Nota de 84 sobre 100, con la evolución de las últimas búsquedas y lo que quita puntos](docs/img/nota.png) | ![Plan ordenado con casillas para marcar lo que se va haciendo](docs/img/robo.png) | ![Tres pasos para preparar una clave falsa](docs/img/cebo.png) |
+
 *Capturas con avisos y rutas inventados.*
 
 ## Por qué
@@ -94,6 +98,26 @@ claves que están en su sitio.
 
 **Borrar no anula.** Si una clave ha estado a la vista, lo único seguro es anularla en su servicio y crear otra.
 
+## Claves repetidas
+
+Si la misma clave está en varios archivos, sale un solo aviso con los demás sitios enlazados. Se arreglan de uno en uno, pero la clave
+se anula una sola vez. Para saber que dos claves son iguales, cada búsqueda las marca con un sello al azar que se tira al terminar: en
+la memoria solo queda qué avisos van juntos.
+
+## Tu nota
+
+De 0 a 100, según los avisos que tengas. Los urgentes quitan hasta 70 puntos y los que hay que revisar, hasta 30. Los primeros pesan
+más que los siguientes, así que la nota se mueve aunque haya muchos. Guarda las últimas 60 búsquedas para enseñarte la evolución, y sube en
+cuanto arreglas algo. Descartar un aviso también la sube, porque dices que está bien.
+
+Es un resumen de lo que ve Chivato, no una garantía. Tras una mejora de sus filtros no compara con la vez anterior.
+
+## Creo que me han robado
+
+Un plan ordenado para cuando los nervios no dejan pensar: desconectar, proteger el correo, llamar al banco, anular claves, cerrar
+sesiones, limpiar el PC y denunciar. Añade un paso por cada servicio del que haya encontrado claves, con su enlace, y recuerda por
+dónde vas. Los teléfonos y organismos son los de España.
+
 ## Protección automática
 
 Está apagada hasta que la actives en **Protección automática**, y se quita desde el mismo sitio.
@@ -116,6 +140,13 @@ Chivato ha parado este guardado: parece que lleva claves.
 - Funciona a la vez que los controles propios de cada proyecto y no cambia nada dentro de ellos.
 - Si Chivato falla o ya no está, el guardado sigue adelante.
 - Añade unas dos o tres décimas de segundo a un guardado normal.
+
+**Clave cebo.** Una clave falsa de Amazon en un archivo que parece olvidado. Si alguien la copia y la usa, te llega un correo.
+
+- La creas tú en [Canarytokens](https://docs.canarytokens.org/guide/aws-keys-token), un servicio gratuito de otra empresa, que es quien
+  vigila y te escribe. Chivato no se conecta ni ve tu correo.
+- Chivato la coloca sin tocar ningún archivo tuyo, no la cuenta como aviso y te dice si el archivo ha cambiado o ya no está.
+- Solo avisa si usan la clave: si alguien copia el archivo y no la prueba, no te enteras.
 
 ## Qué no hace
 
@@ -148,7 +179,7 @@ Chivato ha parado este guardado: parece que lleva claves.
 - **Nunca guarda una clave** ni la incluye en el informe o el JSON. Al abrir un aviso enseña solo unos pocos caracteres para
   que la reconozcas, y únicamente en pantalla.
 - **Qué recuerda:** en `%USERPROFILE%\.chivato` quedan rutas, líneas, nombres de variables, tipos de aviso y huellas de los
-  archivos ya revisados. No compartas esa carpeta, el informe ni el JSON: dicen dónde están tus claves.
+  archivos ya revisados. También tus notas anteriores, los pasos del plan y dónde está el cebo, sin la clave. No compartas esa carpeta, el informe ni el JSON: dicen dónde están tus claves.
 - **No se fía de los proyectos que lee.** Un repositorio ajeno puede traer trampas en su configuración, así que Chivato no
   usa órdenes de Git que ejecuten programas externos.
 
@@ -191,6 +222,8 @@ Python y Tkinter, sin dependencias.
 | `arreglar.py` | Lo único que borra o cambia tus archivos |
 | `freno.py`, `vigilar.py` | Freno en Git y revisión semanal |
 | `paquetes.py` | Paquetes y extensiones, y la descarga de la lista |
+| `repetidas.py`, `nota.py` | Claves en varios sitios y nota de 0 a 100 |
+| `emergencia.py`, `cebo.py` | Plan si te han robado y clave cebo |
 | `comprobar.py` | Lo único que envía una clave por internet, si se lo pides |
 | `gui.py`, `lista.py`, `theme.py`, `report.py`, `store.py` | Ventana, acordeones, aspecto, informe y memoria |
 

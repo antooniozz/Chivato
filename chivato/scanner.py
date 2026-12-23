@@ -93,6 +93,9 @@ class Finding:
     reason: str = ""
     shown: str = ""  # ruta para enseñar, si la real no se entiende (papelera)
     refs: list[str] = field(default_factory=list)  # versiones de Git donde está
+    # Sin tipo a propósito: no son campos, así que no se guardan (ver repetidas.py).
+    marks = frozenset()  # sellos de sus claves, para saber cuáles se repiten
+    also = ()  # otros avisos con la misma clave, si se enseñan juntos
 
     @property
     def id(self) -> str:
@@ -206,6 +209,13 @@ def is_history(path: str) -> bool:
         "powershell_transcript.")
 
 
+_salt = os.urandom(16)  # distinto en cada búsqueda y nunca se guarda
+
+
+def _seal(value: str) -> int:
+    return int.from_bytes(blake2b(value.encode("utf-8", "surrogatepass"), digest_size=8, key=_salt).digest(), "little")
+
+
 def _decode(data: bytes) -> str | None:
     if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
         return data.decode("utf-16", "replace")
@@ -276,6 +286,8 @@ def scan_text(text: str, path: str, area: str, spy=None) -> list[Finding]:
             guide = "history" if history else "ai_chat" if chat else "log" if ext == ".log" else guide
             f = found[rule_id] = Finding(path, rule_id, guide, severity, area, 0, reason=rules.reason(rule_id))
         f.count += 1
+        if rule_id != "private_key":  # de esas solo se lee la cabecera, que es igual en todas
+            f.marks |= {_seal(text[start:end])}
         if len(f.lines) < MAX_LINES:
             f.lines.append(text.count("\n", 0, start) + 1)
         if var and var not in f.names and len(f.names) < 5:
@@ -532,6 +544,7 @@ class Worker:
                 same = found.setdefault(f.rule, f)
                 if same is not f:
                     same.count += f.count
+                    same.marks |= f.marks
                     same.names += [n for n in f.names if n not in same.names][:5 - len(same.names)]
                 where.setdefault(f.rule, []).append(name)
         if ext not in contenido.OFFICE:
@@ -562,6 +575,7 @@ class Worker:
                     hits = {}
                     for f in self._version(text, os.path.join(repo, name), task.area, hits) if text else ():
                         same = found.setdefault(f.rule, f)
+                        same.marks |= f.marks
                         values.setdefault(f.rule, set()).update(hits.get(f.rule, ()))
                         if name not in same.names and len(same.names) < 5:
                             same.names.append(name)
@@ -659,7 +673,9 @@ def _low_priority() -> None:
     ntdll.NtSetInformationProcess(me, 33, ctypes.byref(low), 4)  # ProcessIoPriority = baja
 
 
-def _process(tasks, out, skip: set[str], clean_file: str | None, bad_list: str | None) -> None:
+def _process(tasks, out, skip: set[str], clean_file: str | None, bad_list: str | None, salt: bytes) -> None:
+    global _salt
+    _salt = salt  # el mismo en todos los procesos: si no, no se verían las repetidas
     _low_priority()
     worker, alive = Worker(skip, load_clean(clean_file), bad_list), mp.parent_process().is_alive
     threads = [threading.Thread(target=_loop, args=(worker, tasks, out, alive), daemon=True) for _ in range(THREADS)]
@@ -683,6 +699,8 @@ class Scanner:
         self._logs: dict[str, Finding] = {}
 
     def run(self, areas: list[Area]) -> Result:
+        global _salt
+        _salt = os.urandom(16)
         r = self.result
         r.no_list = not self.bad_list
         pending: list[Task] = []
@@ -725,6 +743,7 @@ class Scanner:
                 same = self._logs.setdefault(f.id, f)
                 if same is not f:
                     same.count += f.count
+                    same.marks |= f.marks
                     same.names += [n for n in f.names if n not in same.names][:5 - len(same.names)]
                     continue
             self.result.findings.append(f)
@@ -734,7 +753,7 @@ class Scanner:
         if self.processes:
             ctx = mp.get_context("spawn")
             tasks, out = ctx.Queue(), ctx.Queue()
-            crew = [ctx.Process(target=_process, args=(tasks, out, skip, self.clean_file, self.bad_list), daemon=True)
+            crew = [ctx.Process(target=_process, args=(tasks, out, skip, self.clean_file, self.bad_list, _salt), daemon=True)
                     for _ in range(self.processes)]
         else:
             tasks, out = queue.Queue(), queue.Queue()

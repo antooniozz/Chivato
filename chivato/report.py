@@ -51,12 +51,13 @@ def where(f) -> str:
 def export(store: Store) -> dict:
     last = store.last
     new = set(last["new"])
-    findings = store.findings()
+    findings = store.united()
     return {
         "programa": "Chivato",
         "fecha": last["when"],
         "archivos_revisados": last["files"],
         "sin_mirar": {"sin_permiso": last["unreadable"], "demasiado_grandes": last["too_big"], "solo_en_la_nube": last["cloud_only"]},
+        "nota": store.points()[-1]["note"],
         "resumen": {LABELS[k]: n for k, n in counts(findings).items()},
         "avisos": [{
             "gravedad": LABELS[f.severity],
@@ -66,6 +67,7 @@ def export(store: Store) -> dict:
             "contexto": f.note,
             "donde": f.path,
             "lineas": f.lines,
+            "misma_clave_en": [where(o) for o in f.also],
             "veces": f.count,
             "nombres": f.names,
             "nuevo": f.id in new,
@@ -82,19 +84,20 @@ def _article(f) -> str:
     name, place = describe(f)
     names = f"<p>Nombre: {escape(', '.join(f.names))}</p>" if f.names else ""
     note = f"<p><b>{escape(f.note)}</b></p>" if f.note else ""
+    same = f"<p>La misma clave está también en:</p>{''.join(f'<div class=\'path mut\'>{escape(where(o))}</div>' for o in f.also)}" if f.also else ""
     # Fuera de <summary>: ahí el navegador no deja seleccionar texto.
     return (f"<article><h3>{escape(name)}</h3><div class='path mut'>{escape(where(f))}</div>"
-            f"<p>{escape(f.reason or reason(f.rule))}</p>{names}{note}</article>")
+            f"<p>{escape(f.reason or reason(f.rule))}</p>{names}{note}{same}</article>")
 
 
 def write_report(store: Store) -> Path:
-    findings, last = store.findings(), store.last
+    findings, last = store.united(), store.last
     total = counts(findings)
     face = base64.b64encode((IMG / f"{'aviso' if total[URGENTE] else 'contento'}-144.png").read_bytes()).decode()
     data = base64.b64encode(export_text(store).encode()).decode()
     body = [f"<header><img alt='' src='data:image/png;base64,{face}'><div><h1>Esto es lo que he encontrado</h1>"
             f"<p class=mut>{escape(last['when'].replace('T', ' '))} · {last['files']} archivos revisados. "
-            f"{escape(coverage_note(last))}</p></div></header>",
+            f"{escape(coverage_note(last))}</p><p><b>Nota: {store.points()[-1]['note']} de 100</b></p></div></header>",
             "<p class=tip>Aquí no aparece ninguna clave, solo dónde está. Aun así, no compartas este informe.</p>",
             "<nav class=sum>" + "".join(f"<a class={s} href='#{s}'><b>{total[s]}</b>{label}</a>" for s, label in LABELS.items())
             + "</nav>",

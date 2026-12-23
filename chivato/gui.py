@@ -12,11 +12,12 @@ import threading
 import time
 import tkinter as tk
 import webbrowser
-from datetime import date
+from datetime import date, datetime
+from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from . import scanner
-from . import arreglar, comprobar, freno, papelera, paquetes, vigilar
+from . import arreglar, cebo, comprobar, emergencia, freno, nota, papelera, paquetes, repetidas, vigilar
 from .lista import CLOSED, ICONS, AlertList
 from .pista import has_hint, hints
 from .report import export_text, where, write_report
@@ -155,6 +156,56 @@ class MenuRow(tk.Frame):
         self.text.configure(text=text)
 
 
+class NoteChart(tk.Canvas):
+    """La nota de las últimas búsquedas. Al pasar el ratón dice la de cada una."""
+
+    def __init__(self, parent, app, points: list[dict]):
+        super().__init__(parent, bg=CARD, highlightthickness=0, bd=0, height=app.px(150), width=1)
+        self.app, self.points = app, points
+        self.bind("<Configure>", lambda e: self.draw())
+        self.bind("<Motion>", lambda e: self.draw(e.x))
+        self.bind("<Leave>", lambda e: self.draw())
+
+    @staticmethod
+    def day(point: dict, points: list[dict]) -> str:
+        """Con la hora si ese día hubo varias."""
+        when = datetime.fromisoformat(point["when"])
+        many = sum(p["when"][:10] == point["when"][:10] for p in points) > 1
+        return f"{when:%d/%m/%Y}" + (f", {when:%H:%M}" if many else "")
+
+    def draw(self, mouse: int | None = None) -> None:
+        self.delete("all")
+        px, points = self.app.px, self.points
+        left, right, top, bottom = px(30), self.winfo_width() - px(30), px(24), self.winfo_height() - px(26)
+        if right <= left:
+            return
+        xs = [left + px(8) + (right - left - px(16)) * i / (len(points) - 1) for i in range(len(points))]
+        ys = [bottom - (bottom - top) * p["note"] / 100 for p in points]
+        for value in (0, 50, 100):
+            y = bottom - (bottom - top) * value / 100
+            self.create_line(left, y, right, y, fill=LINE)
+            self.create_text(left - px(6), y, text=str(value), anchor="e", fill=MUTED, font=(FONT, 8))
+        self.create_text(left, bottom + px(8), text=self.day(points[0], [])[:5], anchor="nw", fill=MUTED, font=(FONT, 8))
+        self.create_text(right, bottom + px(8), text=self.day(points[-1], [])[:5], anchor="ne", fill=MUTED, font=(FONT, 8))
+        near = None if mouse is None else min(range(len(xs)), key=lambda i: abs(xs[i] - mouse))
+        if near is not None:
+            self.create_line(xs[near], top, xs[near], bottom, fill=MUTED, dash=(2, 3))
+        self.create_line(*[v for xy in zip(xs, ys) for v in xy], fill=MAIN, width=px(2), joinstyle="round", capstyle="round")
+        r = px(4)
+        for x, y in zip(xs, ys):
+            self.create_oval(x - r, y - r, x + r, y + r, fill=MAIN, outline=CARD, width=px(2))
+        if near is None:
+            self.create_text(xs[-1], ys[-1] - px(8), text=str(points[-1]["note"]), anchor="s", fill=TEXT, font=(FONT + " Semibold", 10))
+            return
+        p = points[near]
+        tip = self.create_text(xs[near], ys[near] - px(12), text=f"{self.day(p, self.app.store.points())}: {p['note']}", anchor="s", fill="#ffffff", font=(FONT, 9))
+        x0, y0, x1, y1 = self.bbox(tip)
+        dx = max(px(6) - x0, 0) + min(self.winfo_width() - px(6) - x1, 0)
+        dy = max(px(4) - y0, 0)
+        self.move(tip, dx, dy)
+        self.tag_raise(tip, self.create_rectangle(x0 + dx - px(6), y0 + dy - px(3), x1 + dx + px(6), y1 + dy + px(3), fill=TEXT, outline=""))
+
+
 class App(tk.Tk):
     def __init__(self, store: Store | None = None):
         super().__init__()
@@ -164,7 +215,7 @@ class App(tk.Tk):
         self.title("Chivato")
         self.iconphoto(True, self.theme.mascot["contento"])
         self.configure(bg=BG)
-        self.geometry(f"{self.px(480)}x{min(self.px(720), self.winfo_screenheight() - self.px(90))}")
+        self.geometry(f"{self.px(480)}x{min(self.px(770), self.winfo_screenheight() - self.px(90))}")
         self.minsize(self.px(440), self.px(560))
         self.body = tk.Frame(self, bg=BG)
         self.body.pack(fill="both", expand=True, padx=self.px(22), pady=self.px(18))
@@ -251,7 +302,7 @@ class App(tk.Tk):
                  font=(FONT, 9)).pack(pady=(self.px(8), 0))
 
         title, text = "¡Hola! Soy Chivato", "Busco contraseñas y claves olvidadas en tu PC y te digo qué hacer con ellas."
-        if self.winfo_screenheight() - self.px(90) < self.px(690):  # pantalla baja: el pájaro va al lado
+        if self.winfo_screenheight() - self.px(90) < self.px(770):  # pantalla baja: el pájaro va al lado
             self.header(title, text)
         else:
             tk.Label(self.body, image=self.theme.mascot["saludo"], bg=BG).pack()
@@ -261,10 +312,14 @@ class App(tk.Tk):
         last = self.store.last
         if last:
             row = tk.Frame(self.body, bg=BG)
-            row.pack(fill="x", pady=(self.px(20), self.px(8)))
-            tk.Label(row, text="Última búsqueda", bg=BG, fg=TEXT, font=(FONT + " Semibold", 11)).pack(side="left")
-            tk.Label(row, text=ago(last["when"]), bg=BG, fg=MUTED, font=(FONT, 10)).pack(side="right")
-            self._tiles(counts(self.store.findings()), self._open_level).pack(fill="x")
+            row.pack(fill="x", pady=(self.px(16), self.px(8)))
+            side = tk.Frame(row, bg=BG)
+            side.pack(side="left")
+            tk.Label(side, text="Última búsqueda", bg=BG, fg=TEXT, font=(FONT + " Semibold", 11), bd=0, pady=0).pack(anchor="w")
+            tk.Label(side, text=ago(last["when"]), bg=BG, fg=MUTED, font=(FONT, 9), bd=0, pady=0).pack(anchor="w")
+            points = self.store.points()
+            self.note = self.button(row, f"Tu nota: {points[-1]['note']}{self._arrow(nota.change(points))}   ›", self.show_note, side="right")
+            self._tiles(counts(self.store.united()), self._open_level).pack(fill="x")
         else:
             card = self.card(self.body, pady=(self.px(20), 0))
             self.label(card, "Es tu primera vez", 11, bold=True, bg=CARD)
@@ -279,7 +334,10 @@ class App(tk.Tk):
         self.places = MenuRow(menu, self, "\ue721", "Dónde miro", self.show_places)
         self.guard_row = MenuRow(menu, self, "\uea18", "Protección automática", self.show_guards)
         self.list_row = MenuRow(menu, self, "\ue7b8", "Paquetes maliciosos", self._get_list)
-        for i, row in enumerate((self.places, self.guard_row, self.list_row)):
+        self.help_row = MenuRow(menu, self, "\ue7ba", "Creo que me han robado", self.show_emergency)
+        done = len(self.store.data["emergency"])
+        self.help_row.set(f"Vas por el plan: {plural(done, 'paso')} {'hecho' if done == 1 else 'hechos'}" if done else "Qué hacer primero, paso a paso")
+        for i, row in enumerate((self.places, self.guard_row, self.list_row, self.help_row)):
             if i:
                 tk.Frame(menu, bg=LINE, height=1).pack(fill="x", padx=(self.px(60), self.px(8)))
             row.pack(fill="x")
@@ -296,6 +354,10 @@ class App(tk.Tk):
                 self.after(100, self._wait_areas)
         else:
             self._draw_places()
+
+    @staticmethod
+    def _arrow(change: int) -> str:
+        return f"  ▲ {change}" if change > 0 else f"  ▼ {-change}" if change < 0 else ""
 
     def _open_level(self, level: str) -> None:
         self.level = level
@@ -363,44 +425,64 @@ class App(tk.Tk):
         self.header("¿Dónde miro?", "Marca los sitios donde quieres que busque. Cuantos más, más tardo.")
         box = self.card(self.body, pady=self.px(14), fill="both", expand=True)
         self.button(box, "Añadir otra carpeta", self._add_folder, "CardSoft.TButton", side="bottom", anchor="w", pady=(self.px(10), 0))
-        view = tk.Canvas(box, bg=CARD, highlightthickness=0, bd=0, width=1, height=1, yscrollincrement=self.px(20))
-        bar = ttk.Scrollbar(box, command=view.yview, style="Thin.Vertical.TScrollbar")
-        view.configure(yscrollcommand=bar.set)
-        bar.pack(side="right", fill="y")
-        view.pack(fill="both", expand=True)
-        inside = tk.Frame(view, bg=CARD)
-        item = view.create_window(0, 0, anchor="nw", window=inside)
-
-        def fit(event=None) -> None:
-            view.itemconfigure(item, width=view.winfo_width())
-            view.configure(scrollregion=(0, 0, 1, max(inside.winfo_reqheight(), view.winfo_height())))
-
-        def wheel(event) -> None:
-            view.yview_scroll(int(-event.delta / 40), "units")
-
-        def reveal(row) -> None:  # al moverse con el tabulador
-            top, total = row.winfo_y(), max(inside.winfo_reqheight(), 1)
-            if top < view.canvasy(0):
-                view.yview_moveto(top / total)
-            elif top + row.winfo_height() > view.canvasy(view.winfo_height()):
-                view.yview_moveto((top + row.winfo_height() - view.winfo_height()) / total)
-
-        view.bind("<Configure>", fit)
-        inside.bind("<Configure>", fit)
-        view.bind("<MouseWheel>", wheel)
-        self.place_view = view
+        inside = self._scroll(box)
         for a in self.areas:
             row = tk.Frame(inside, bg=CARD, cursor="hand2")
             row.pack(fill="x", pady=(0, self.px(12)))
             check = ttk.Checkbutton(row, text=a.label, variable=self.checks[a.key])
             check.pack(anchor="w")
-            check.bind("<FocusIn>", lambda e, r=row: reveal(r))
             hint = tk.Label(row, text=shorten(a.hint, 54), bg=CARD, fg=MUTED, font=(FONT, 9), bd=0, pady=0)
             hint.pack(anchor="w", padx=(self.px(28), 0))
             for w in (row, hint):  # vale pulsar en toda la fila, no solo en la casilla
                 w.bind("<Button-1>", lambda e, c=check: c.invoke())
-            for w in (row, hint, check):
-                w.bind("<MouseWheel>", wheel)
+        self._reach(inside)
+
+    def _scroll(self, parent, bg=CARD) -> tk.Frame:
+        """Hueco con desplazamiento. Después de llenarlo hay que llamar a `_reach`."""
+        view = tk.Canvas(parent, bg=bg, highlightthickness=0, bd=0, width=1, height=1, yscrollincrement=self.px(20))
+        bar = ttk.Scrollbar(parent, command=view.yview, style=("" if bg == CARD else "Page.") + "Thin.Vertical.TScrollbar")
+        view.configure(yscrollcommand=bar.set)
+        view.pack(side="left", fill="both", expand=True)
+        inside = tk.Frame(view, bg=bg)
+        item = view.create_window(0, 0, anchor="nw", window=inside)
+
+        def fit(event=None) -> None:
+            view.itemconfigure(item, width=view.winfo_width())
+            view.configure(scrollregion=(0, 0, 1, max(inside.winfo_reqheight(), view.winfo_height())))
+            needed = inside.winfo_reqheight() > view.winfo_height() > 1
+            if needed and not bar.winfo_manager():
+                bar.pack(side="right", fill="y", padx=(self.px(4), 0), before=view)
+            elif not needed and bar.winfo_manager():
+                bar.pack_forget()
+        view.bind("<Configure>", fit)
+        inside.bind("<Configure>", fit)
+        self.place_view = view
+        return inside
+
+    def _reach(self, inside: tk.Frame) -> None:
+        """La rueda funciona encima de cualquier pieza, y con el tabulador se ve siempre dónde se está."""
+        view = self.place_view
+
+        def wheel(event) -> str:
+            view.yview_scroll(int(-event.delta / 40), "units")
+            return "break"
+
+        def reveal(event) -> None:
+            w, total = event.widget, max(inside.winfo_reqheight(), 1)
+            top = w.winfo_rooty() - inside.winfo_rooty()
+            if top < view.canvasy(0):
+                view.yview_moveto(top / total)
+            elif top + w.winfo_height() > view.canvasy(view.winfo_height()):
+                view.yview_moveto((top + w.winfo_height() - view.winfo_height()) / total)
+
+        def bind(w) -> None:
+            w.bind("<MouseWheel>", wheel)
+            if w.winfo_class() in ("TButton", "TCheckbutton"):
+                w.bind("<FocusIn>", reveal)
+            for child in w.winfo_children():
+                bind(child)
+        view.bind("<MouseWheel>", wheel)
+        bind(inside)
 
     def _draw_list(self) -> None:
         """La lista de paquetes maliciosos: si está, de cuándo es y cómo va la descarga."""
@@ -460,19 +542,32 @@ class App(tk.Tk):
     def show_guards(self) -> None:
         self.open("guards", ("Inicio", self.show_start))
         self.header("Protección automática", "Para no tener que acordarte de mí. Tú decides qué se activa.")
+        box = tk.Frame(self.body, bg=BG)
+        box.pack(fill="both", expand=True, pady=(self.px(12), 0))
+        inside = self._scroll(box, BG)
         self.guards = {}
         for name, title, text in (
                 ("vigilar", "Revisión semanal", "Los lunes a las 12:00, o cuando vuelvas a encender el PC, busco en los mismos sitios que la "
                                                 "última vez. Va en segundo plano y solo te aviso si hay algo nuevo."),
                 ("freno", "Freno en Git", "Si vas a guardar en Git un archivo con una clave, lo paro y te digo en qué línea está. "
                                           "Vale para todos tus proyectos de Windows y no cambia nada dentro de ellos.")):
-            card = self.card(self.body, pady=(self.px(14), 0))
+            card = self.card(inside, pady=(0, self.px(12)))
             self.label(card, title, 12, bold=True, bg=CARD)
             state = self.label(card, "Mirando si está activado...", 10, MUTED, bg=CARD)
             self.label(card, text, 10, bg=CARD, pady=(self.px(6), 0))
             button = self.button(card, "Activar", lambda n=name: self._switch(n), "CardSoft.TButton", anchor="w", pady=(self.px(10), 0))
             button.state(["disabled"])
             self.guards[name] = [state, button, None]
+        bait = self.store.data["bait"]
+        how = cebo.state(bait) if bait else ""
+        card = self.card(inside)
+        self.label(card, "Clave cebo", 12, bold=True, bg=CARD)
+        self.label(card, {"": "Sin poner", "ok": "●  Puesta", "changed": "Alguien ha cambiado el archivo", "missing": "El archivo ya no está"}[how],
+                   10, LEVELS[EN_SU_SITIO][2] if how == "ok" else LEVELS[URGENTE][2] if how else MUTED, bg=CARD)
+        self.label(card, "Una clave falsa que dejo a la vista. Si un ladrón la coge y la usa, te llega un correo y sabes que alguien ha "
+                         "entrado en tu PC.", 10, bg=CARD, pady=(self.px(6), 0))
+        self.button(card, "Ver el cebo" if bait else "Preparar el cebo", self.show_bait, "CardSoft.TButton", anchor="w", pady=(self.px(10), 0))
+        self._reach(inside)
         self._look_guards()
 
     def _look_guards(self) -> None:
@@ -508,6 +603,169 @@ class App(tk.Tk):
         except (OSError, subprocess.SubprocessError):
             messagebox.showwarning("Chivato", "No he podido cambiarlo. Puede que tu empresa o el antivirus lo impidan.", parent=self)
         self._look_guards()
+
+    # --- clave cebo -------------------------------------------------------
+    def show_bait(self) -> None:
+        self.open("bait", ("Protección", self.show_guards))
+        self.header("Clave cebo", "Una trampa para ladrones: solo salta si alguien la usa.")
+        box = tk.Frame(self.body, bg=BG)
+        box.pack(fill="both", expand=True, pady=(self.px(12), 0))
+        inside = self._scroll(box, BG)
+        bait = self.store.data["bait"]
+        if bait:
+            how = cebo.state(bait)
+            card = self.card(inside, pady=(0, self.px(12)))
+            self.label(card, {"ok": "Está puesta", "changed": "Alguien ha cambiado el archivo", "missing": "El archivo ya no está"}[how], 12,
+                       TEXT if how == "ok" else LEVELS[URGENTE][2], bold=True, bg=CARD)
+            path = self.label(card, bait["path"], 9, MUTED, bg=CARD, pady=(self.px(2), 0))
+            path.configure(font=("Consolas", 9), wrap="char")
+            self.label(card, "Puesta " + ago(bait["when"]) + ". " + (
+                "No uses esa clave: te llegaría un aviso falso. En las búsquedas no la cuento." if how == "ok" else
+                "Si no has sido tú, conviene seguir el plan."), 10, bg=CARD, pady=(self.px(6), 0))
+            self.button(card, "Quitar el cebo", self._remove_bait, "CardSoft.TButton", anchor="w", pady=(self.px(10), 0))
+            card = self.card(inside)
+            self.label(card, "Si te llega el correo", 12, bold=True, bg=CARD)
+            self.label(card, "Comprueba que viene de Canarytokens y no pulses sus enlaces. Si no has usado tú la clave, alguien ha copiado tus archivos.",
+                       10, bg=CARD, pady=(self.px(2), 0))
+            self.button(card, "Creo que me han robado", self.show_emergency, "CardMain.TButton", anchor="w", pady=(self.px(10), 0))
+        else:
+            for title, text, label, command in (
+                    ("1.  Créala en Canarytokens", "Es un servicio gratuito, de otra empresa. Elige «AWS keys», escribe tu correo y, como recordatorio, "
+                     "«Cebo de mi PC». Tu correo se lo das tú a ellos; yo no lo veo.", "Abrir Canarytokens", lambda: webbrowser.open(cebo.SITE)),
+                    ("2.  Copia lo que te den", "Copia el texto entero, con sus dos claves. No uses nunca unas claves tuyas de verdad.", "", None),
+                    ("3.  Déjame ponerla", "La guardo en un archivo que parece olvidado, donde suelen mirar los ladrones. No toco ninguno tuyo.",
+                     "Pegar y ponerla", self._place_bait)):
+                card = self.card(inside, pady=(0, self.px(12)))
+                self.label(card, title, 12, bold=True, bg=CARD)
+                self.label(card, text, 10, bg=CARD, pady=(self.px(2), 0))
+                if label:
+                    self.button(card, label, command, "CardMain.TButton" if command == self._place_bait else "CardSoft.TButton", anchor="w",
+                                pady=(self.px(10), 0))
+        self._reach(inside)
+
+    def _place_bait(self) -> None:
+        try:
+            keys = cebo.parse(self.clipboard_get())
+        except tk.TclError:  # vacío, o una imagen
+            keys = None
+        if not keys:
+            messagebox.showinfo("Chivato", "No veo la clave en lo que has copiado. En Canarytokens, copia el texto entero con sus dos claves "
+                                "y vuelve aquí.", parent=self)
+            return
+        path = cebo.default()
+        answer = messagebox.askyesnocancel("Chivato", f"He leído una clave que empieza por {keys[0][:8]}. ¿Es la que te acaba de dar Canarytokens? Si es tuya "
+                                           f"de verdad, pulsa Cancelar.\n\nLa pondré en:\n{path}\n\nSí: ponerla ahí.\nNo: elegir otra carpeta.", parent=self)
+        if answer is None:
+            return
+        if not answer:
+            folder = filedialog.askdirectory(parent=self, title="Elige dónde poner el cebo")
+            if not folder:
+                return
+            path = Path(os.path.normpath(folder)) / "claves-aws.txt"
+        try:
+            self.store.data["bait"] = cebo.place(keys, path)
+        except cebo.CannotPlace as e:
+            messagebox.showwarning("Chivato", str(e), parent=self)
+            return
+        self.store.save()
+        self.clipboard_clear()  # ya no hace falta, y pegada por error haría saltar el aviso
+        self.show_bait()
+
+    def _remove_bait(self) -> None:
+        bait = self.store.data["bait"]
+        if cebo.state(bait) == "ok" and not messagebox.askyesno("Chivato", f"Voy a borrar este archivo:\n{bait['path']}\n\n¿Quito el cebo?", default="no",
+                                                                parent=self):
+            return
+        try:
+            gone = cebo.remove(bait)
+        except OSError:
+            messagebox.showwarning("Chivato", "No he podido borrarlo. Puede que lo tenga abierto otro programa.", parent=self)
+            return
+        self.store.data["bait"] = None
+        self.store.save()
+        if not gone and os.path.exists(bait["path"]):
+            messagebox.showinfo("Chivato", "Dejo de vigilarlo, pero no lo borro porque ha cambiado y podría tener algo tuyo.", parent=self)
+        self.show_bait()
+
+    # --- creo que me han robado -------------------------------------------
+    def show_emergency(self) -> None:
+        self.open("emergency", ("Inicio", self.show_start))
+        plan = emergencia.steps(self.store.findings())
+        done = self.store.data["emergency"]
+        _, _, self.plan_text = self.header("Vamos paso a paso", "", "aviso")
+        self.plan_bar = ttk.Progressbar(self.body, maximum=len(plan))
+        self.plan_bar.pack(fill="x", pady=(self.px(14), 0))
+        box = self.card(self.body, pady=(self.px(12), 0), fill="both", expand=True)
+        inside = self._scroll(box)
+        self.plan = {}
+        for s in plan:
+            var = self.plan[s.key] = tk.BooleanVar(self, s.key in done)
+            row = tk.Frame(inside, bg=CARD)
+            row.pack(fill="x", pady=(0, self.px(14)))
+            ttk.Checkbutton(row, text=s.title, variable=var, command=self._mark_step).pack(anchor="w")
+            self.label(row, s.text, 10, MUTED, bg=CARD, padx=(self.px(26), 0), pady=(self.px(2), 0))
+            if s.links:
+                links = tk.Frame(row, bg=CARD)
+                links.pack(anchor="w", padx=(self.px(28), 0), pady=(self.px(6), 0))
+                for name, url in s.links:
+                    self.button(links, name, lambda u=url: webbrowser.open(u), "CardSoft.TButton", side="left", padx=(0, self.px(8)))
+        if not self.store.last:
+            self.label(inside, "Aún no he buscado en este PC. Cuando lo haga, añadiré aquí las claves que tienes que anular.", 10, bg=CARD)
+        self._reach(inside)
+        self._draw_plan()
+
+    def _mark_step(self) -> None:
+        self.store.data["emergency"] = [k for k, v in self.plan.items() if v.get()]
+        self.store.save()
+        self._draw_plan()
+
+    def _draw_plan(self) -> None:
+        done, total = len([v for v in self.plan.values() if v.get()]), len(self.plan)
+        self.plan_bar.configure(value=done)
+        self.plan_text.set("Hecho todo. Vigila tus cuentas unas semanas y haz otra búsqueda." if done == total else
+                           f"{done} de {total} hechos. Se guarda solo." if done else "Respira: por orden, lo más importante va primero. Marca lo que hagas.")
+
+    # --- nota y evolución -------------------------------------------------
+    def show_note(self) -> None:
+        self.open("note", ("Inicio", self.show_start))
+        points, c = self.store.points(), counts(self.store.united())
+        now, change = points[-1]["note"], nota.change(points)
+        self.header(f"{now} de 100", nota.word(now) + (f". Has {'subido' if change > 0 else 'bajado'} {plural(abs(change), 'punto')} desde la vez anterior." if change
+                                                       else ". Cuantos menos avisos, más nota."), "contento" if now >= 70 else "aviso")
+        box = tk.Frame(self.body, bg=BG)
+        box.pack(fill="both", expand=True, pady=(self.px(12), 0))
+        inside = self._scroll(box, BG)
+        card = self.card(inside, pady=(0, self.px(12)))
+        self.label(card, "Cómo ha cambiado", 12, bold=True, bg=CARD)
+        if len(points) > 1:
+            self.chart = NoteChart(card, self, points[-12:])
+            self.chart.pack(fill="x", pady=(self.px(6), 0))
+        else:
+            self.label(card, "Con la próxima búsqueda verás aquí si subes o bajas.", 10, MUTED, bg=CARD)
+
+        card = self.card(inside, pady=(0, self.px(12)))
+        self.label(card, "Qué te quita puntos", 12, bold=True, bg=CARD)
+        lost = nota.losses(c)
+        for level, word, points_lost in ((URGENTE, "urgente", lost[0]), (REVISAR, "por revisar", lost[1])):
+            row = tk.Frame(card, bg=CARD)
+            row.pack(fill="x", pady=(self.px(6), 0))
+            name = plural(c[level], word) if level == URGENTE else f"{number(c[level])} {word}"
+            tk.Label(row, image=self.theme.images["dot-" + level], text="  " + name, compound="left", bg=CARD, fg=TEXT, font=(FONT, 10)).pack(side="left")
+            tk.Label(row, text=f"−{points_lost}" if points_lost else "0", bg=CARD, fg=TEXT, font=(FONT + " Semibold", 10)).pack(side="right")
+        if c[URGENTE]:
+            self.label(card, f"Si arreglas los urgentes, subes a {nota.score({**c, URGENTE: 0})}.", 10, MUTED, bg=CARD, pady=(self.px(8), 0))
+        self.label(card, "La nota resume los avisos: no garantiza que estés a salvo.", 9, MUTED, bg=CARD, pady=(self.px(6), 0))
+
+        if len(points) > 1:
+            card = self.card(inside)
+            self.label(card, "Últimas búsquedas", 12, bold=True, bg=CARD)
+            for p in reversed(points[-6:]):
+                row = tk.Frame(card, bg=CARD)
+                row.pack(fill="x", pady=(self.px(5), 0))
+                tk.Label(row, text=NoteChart.day(p, points), bg=CARD, fg=TEXT, font=(FONT, 10)).pack(side="left")
+                tk.Label(row, text=str(p["note"]), bg=CARD, fg=TEXT, font=(FONT + " Semibold", 10), width=4, anchor="e").pack(side="right")
+                tk.Label(row, text="Cambié mis filtros" if p["updated"] else plural(p["urgent"], "urgente"), bg=CARD, fg=MUTED, font=(FONT, 9)).pack(side="right")
+        self._reach(inside)
 
     # --- búsqueda ---------------------------------------------------------
     def begin(self) -> None:
@@ -565,8 +823,8 @@ class App(tk.Tk):
     def _current(self) -> list[Finding]:
         """Los avisos de la búsqueda en marcha o, si no hay ninguna, los de la última."""
         if self.scan:
-            return [f for f in list(self.scan.result.findings) if not self.store.is_ignored(f)]
-        return self.store.findings()
+            return repetidas.unite([f for f in list(self.scan.result.findings) if not self.store.is_ignored(f)])
+        return self.store.united()
 
     def _refresh_scan(self) -> None:
         files, _, folder = self.progress
@@ -717,6 +975,17 @@ class App(tk.Tk):
             self.label(place, word + (": " if len(f.names) == 1 else "s: ") + ", ".join(f.names), 9, MUTED, bg=CARD)
         if f.note:
             self.label(place, f.note, 10, bg=CARD, pady=(self.px(4), 0))
+        others = [] if self.scan else repetidas.related(f, self.store.findings())
+        if others:
+            self.label(place, f"La misma clave está en {plural(len(others), 'sitio')} más:", 10, bold=True, bg=CARD, pady=(self.px(6), 0))
+            for other in others[:3]:
+                link = tk.Label(place, text=shorten(where(other), 58), bg=CARD, fg=MAIN, font=(FONT, 9, "underline"), cursor="hand2", anchor="w",
+                                bd=0, pady=0, width=1, takefocus=1, highlightthickness=1, highlightbackground=CARD, highlightcolor=MAIN)
+                link.pack(fill="x")
+                for event in ("<Button-1>", "<Return>"):
+                    link.bind(event, lambda e, o=other: self.show_detail(o))
+            if len(others) > 3:
+                self.label(place, f"Y {len(others) - 3} más. Están todos en el informe.", 9, MUTED, bg=CARD)
         self._actions(place, f)
 
         box = self.card(self.body, fill="both", expand=True)
