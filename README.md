@@ -1,80 +1,156 @@
 # Chivato
 
-Delata las contraseñas y claves que se han quedado olvidadas en tu PC, y te explica qué hacer con ellas aunque no
-sepas de seguridad.
+Delata las contraseñas y claves que se han quedado olvidadas en tu PC, te explica qué son y te ayuda a arreglarlo,
+aunque no sepas nada de seguridad.
 
 ```powershell
 chivato
 ```
 
-Se abre una ventana pequeña: eliges dónde mirar, pulsas **Comenzar** y ves los avisos ordenados por importancia,
-sin esperar a que termine la búsqueda. Recuerda la última vez y te dice qué es nuevo y qué has resuelto.
-
-Todo el texto se puede seleccionar con el ratón y copiar. También puedes abrir un informe o guardar los avisos en JSON,
-con la gravedad, el motivo y la guía de cada uno, y nunca la clave.
+Se abre una ventana pequeña: eliges dónde mirar, pulsas **Comenzar** y ves los avisos ordenados por importancia, sin
+esperar a que termine la búsqueda. Recuerda la última vez y te dice qué es nuevo y qué has resuelto.
 
 | Mientras busca | Los avisos | Qué hacer |
 | --- | --- | --- |
-| ![Búsqueda en marcha con los últimos avisos encontrados](docs/img/buscando.png) | ![Lista de avisos separada en urgentes, por revisar y en su sitio](docs/img/resultados.png) | ![Explicación de un aviso con los pasos para arreglarlo](docs/img/detalle.png) |
+| ![Búsqueda en marcha con los últimos avisos encontrados](docs/img/buscando.png) | ![Lista de avisos separada en urgentes, por revisar y en su sitio](docs/img/resultados.png) | ![Un aviso con el principio de la clave, la explicación y los botones para arreglarlo](docs/img/detalle.png) |
 
 *Capturas con avisos y rutas inventados.*
 
+## Por qué
+
+Los buscadores de claves suelen estar hechos para expertos: se usan por comandos y devuelven una lista técnica. Chivato
+junta en una sola pasada lo que normalmente piden varias herramientas (archivos, historial de Git, terminal, navegador,
+asistentes de IA y ajustes del sistema) y lo cuenta en español claro, con pasos y botones.
+
 ## Instalar
 
-Necesita Python 3.12 o superior. No usa ninguna librería externa. El instalador solo añade la carpeta
-`bin` a tu PATH; `.\instalar.ps1 -Quitar` lo deshace.
+Funciona en Windows 10 y 11. Necesita Python 3.12 o superior y no usa ninguna librería externa. Para leer el historial
+de los proyectos hace falta tener Git; sin él, el resto funciona igual y Chivato te avisa.
 
 ```powershell
 cd C:\ruta\a\Chivato
 .\instalar.ps1
 ```
 
-## Qué busca
+El instalador solo añade la carpeta `bin` a tu PATH; `.\instalar.ps1 -Quitar` lo deshace.
 
-- Claves de servicios: AWS, Google, Azure Storage, GitHub, GitLab, Slack, Stripe, OpenAI, Anthropic, npm y otros.
-- Claves privadas, certificados (`.pfx`, `.p12`, `.jks`, `.ppk`) y direcciones con la contraseña dentro.
-- Contraseñas en archivos de configuración, código, historiales de terminal y variables de entorno del usuario.
-- Sesiones abiertas en Chrome, Edge, Brave y Firefox, perfiles olvidados y extensiones con acceso a todo.
-- Navegadores abiertos en modo depuración, por donde otro programa puede copiar tus sesiones.
-- Grabaciones de tráfico (`.har`), cookies y contraseñas exportadas desde el navegador.
-- Contraseñas en conversaciones guardadas de asistentes de IA y en la configuración de DBeaver, FileZilla o WinSCP.
-- Claves SSH sin contraseña, inicio de sesión automático de Windows, carpetas compartidas y bases de datos abiertas a la red.
-- Documentos que por su nombre parecen listas de contraseñas y copias de bases de datos en Descargas o el Escritorio.
+## Qué analiza
+
+| Dónde | Qué busca |
+| --- | --- |
+| **Tus archivos** | Claves de más de 40 servicios, contraseñas en configuración y código, direcciones con la contraseña dentro, claves privadas y SSH sin contraseña, certificados, listas de contraseñas y copias de bases de datos |
+| **Historial de Git** | Todas las versiones antiguas de cada proyecto y sus submódulos, lo guardado en `stash` y los commits deshechos que Git aún conserva |
+| **Papelera** | Lo mismo que en tus archivos, con el nombre y la ruta que tenían antes de borrarlos |
+| **Comprimidos y documentos** | Dentro de ZIP, TAR, GZ, Word, Excel, PowerPoint y OpenDocument |
+| **Terminal** | Historial de PowerShell, Bash, Zsh, Python, Node, MySQL y PostgreSQL, y variables de entorno del usuario |
+| **Asistentes de IA** | Conversaciones y copias de Claude Code, Codex y Gemini, y configuración de Claude, Cursor, VS Code, Windsurf, Copilot y Zed, incluidos sus servidores MCP |
+| **Navegadores** | Chrome, Edge, Brave, Vivaldi, Opera y Firefox: sesiones abiertas y perfiles olvidados. En los basados en Chromium, también extensiones con acceso a todo o instaladas a mano y modo de depuración activo |
+| **Sesiones exportadas** | Grabaciones de tráfico (`.har`), cookies, sesiones de Playwright y contraseñas exportadas de navegadores y gestores |
+| **Otros programas** | Contraseñas mal protegidas en DBeaver, FileZilla, WinSCP y Escritorio remoto |
+| **Windows** | Inicio de sesión automático, contraseñas de instalación, carpetas compartidas y bases de datos o servicios abiertos a la red |
+| **Ajustes peligrosos** | Git, SSH, npm o curl configurados para no comprobar el servidor o guardar claves sin cifrar |
+| **Ubuntu (WSL)** | Las carpetas personales de cada distribución, con sus proyectos |
+
+<details>
+<summary>Servicios que reconoce por el formato de la clave</summary>
+
+AWS, Google Cloud y OAuth, Azure Storage, DigitalOcean, Databricks, Heroku, Netlify, Supabase, PlanetScale, Terraform,
+Pulumi, HashiCorp Vault, Doppler, Tailscale, GitHub, GitLab, Slack, Discord, Telegram, Stripe, Square, Shopify, OpenAI,
+Anthropic, OpenRouter, Groq, xAI, Perplexity, Replicate, Hugging Face, npm, PyPI, RubyGems, Docker, Atlassian, Notion,
+Linear, Figma, Postman, Airtable, Grafana, New Relic, Sentry, SendGrid, Brevo, 1Password, age y JWT.
+
+Las claves de otros servicios también aparecen si están junto a un nombre como `password`, `token`, `secret` o `api_key`.
+
+</details>
+
+Cada aviso cae en uno de estos grupos:
+
+- **Urgente:** una clave real en un sitio donde no debería estar.
+- **Por revisar:** parece una clave, pero conviene que lo confirmes tú.
+- **En su sitio:** está donde el programa la guarda. No hay que hacer nada, solo saberlo.
+
+## Qué puede arreglar
+
+Siempre aviso por aviso y después de confirmarlo:
+
+| Botón | Qué hace |
+| --- | --- |
+| **Borrar archivo** | Lo borra para siempre, junto con las copias de ese archivo que haya en la papelera |
+| **Borrar registros** | Borra solo los registros de un programa que tienen claves |
+| **Tapar la clave** | Cambia la clave por asteriscos en el historial de la terminal o en una conversación con una IA, sin tocar lo demás |
+| **Cerrar mis sesiones** | Borra las cookies del navegador, sin perder marcadores ni contraseñas |
+| **Borrar perfil** | Manda a la papelera un perfil de navegador olvidado |
+| **Anular en…** | Abre la página del servicio donde se anula la clave |
+| **¿Sigue activa?** | Pregunta a GitHub, GitLab, Slack, OpenAI, Anthropic, Groq, Hugging Face, Stripe, SendGrid, npm o DigitalOcean si la clave aún funciona |
+
+Antes de tocar un archivo, Chivato lo lee otra vez: si la clave ya no está, no hace nada. No ofrece borrar código ni las
+claves que están en su sitio.
+
+**Borrar no anula.** Si una clave ha estado a la vista, lo único seguro es anularla en su servicio y crear otra.
+
+## Qué no hace
+
+- **No lee** PDF, imágenes, RAR, 7z, comprimidos con contraseña, bases de datos (SQLite incluida) ni documentos antiguos de Office (`.doc`, `.xls`).
+- **No entra** en `AppData`, `Program Files`, `Windows` ni en carpetas de dependencias como `node_modules`, salvo los sitios
+  concretos de la tabla de arriba.
+- **Se salta** los archivos de más de 5 MB, los comprimidos de más de 60 MB y, en Git, las versiones de más de 2 MB. También
+  los que solo están en la nube, para no descargarlos.
+- **No abre** las contraseñas ni las cookies de tu navegador. Mira si existen, cuándo se usaron y qué extensiones hay.
+- **No limpia el historial de Git.** Reescribirlo afecta a todo el equipo, así que te explica cómo hacerlo.
+- **No quita extensiones, puertos ni ajustes** por su cuenta: te dice dónde se cambian.
+- **No revisa** los mensajes de los commits, los repositorios que no están en tu PC ni los servicios en la nube.
+- **No es un antivirus:** no detecta virus ni sabe si alguien ha copiado ya una clave.
+- **Puede equivocarse.** Que no encuentre nada no garantiza que no haya nada, y algún aviso puede ser un ejemplo.
 
 ## Privacidad
 
-- Solo lee. No borra ni modifica tus archivos.
-- No abre las contraseñas ni las cookies del navegador: solo mira si existen y cuándo se usaron.
-- No se conecta a internet.
-- Nunca guarda una clave ni la incluye en el informe o el JSON. Al abrir un aviso enseña solo unos pocos
-  caracteres para que la reconozcas, y únicamente en pantalla. En `%USERPROFILE%\.chivato` quedan solo rutas, líneas,
-  nombres de variables, tipos de aviso y huellas de los archivos ya revisados.
+- **No usa internet para buscar.** Solo se conecta si pulsas y confirmas **¿Sigue activa?**, y envía esa clave únicamente a
+  la web oficial de su servicio. **Anular en…** abre tu navegador sin enviar la clave.
+- **Nunca guarda una clave** ni la incluye en el informe o el JSON. Al abrir un aviso enseña solo unos pocos caracteres para
+  que la reconozcas, y únicamente en pantalla.
+- **Qué recuerda:** en `%USERPROFILE%\.chivato` quedan rutas, líneas, nombres de variables, tipos de aviso y huellas de los
+  archivos ya revisados. No compartas esa carpeta, el informe ni el JSON: dicen dónde están tus claves.
+- **No se fía de los proyectos que lee.** Un repositorio ajeno puede traer trampas en su configuración, así que Chivato no
+  usa órdenes de Git que ejecuten programas externos.
+
+## Copiar y exportar
+
+Todo el texto se puede seleccionar con el ratón. El informe se abre en tu navegador, y el JSON incluye la gravedad, el
+motivo y la guía de cada aviso.
 
 ## Velocidad
 
-- Busca textos fijos antes de usar expresiones regulares, que son mucho más lentas.
 - Busca en procesos aparte (de 1 a 4, según el PC) con la prioridad más baja, para no frenar la ventana ni tus programas.
-- La siguiente vez no vuelve a leer los archivos que estaban limpios y no han cambiado.
-- No abre lo que no puede contener claves legibles, como imágenes, vídeos o programas.
+- Busca textos fijos antes de usar expresiones regulares, que son mucho más lentas.
+- La siguiente vez no vuelve a leer los archivos ni las versiones de Git que estaban limpios y no han cambiado.
+- En Ubuntu usa el Git de Ubuntu: leer el historial de un proyecto de 766 versiones pasó de 28 a 3 segundos.
 
 | En un PC de desarrollo | Primera versión | Ahora |
 | --- | --- | --- |
-| 3.585 archivos de código | 5,5 s | 0,7 s |
-| 3.521 archivos en Ubuntu (WSL) | 29,6 s | 4,9 s |
+| 2.294 archivos de código | 10 s | 1,5 s |
+| 46 MB en 12 archivos grandes | 17 s | 3,9 s |
 
-Con 46 MB en archivos grandes, el peor parón de la ventana bajó de 119 a 19 ms. Son medidas con los archivos ya en la
-memoria del sistema: la primera búsqueda tarda más.
+Medido a la vez, con el PC ocupado en otras cosas y los archivos ya en la memoria del sistema. La primera búsqueda de un PC
+entero tarda más, sobre todo si hay muchos proyectos con historial.
 
-## Lo que no hace todavía
+## Cómo está hecho
 
-- No mira dentro de PDF, Word, Excel, ZIP ni bases de datos.
-- No revisa los commits antiguos de Git.
-- No comprueba si una clave sigue activa.
-- Se salta los archivos de más de 5 MB (salvo historiales), casi todo `AppData` y las carpetas de dependencias.
-- Puede equivocarse: que no encuentre nada no garantiza que no haya nada.
+Python y Tkinter, sin dependencias.
+
+| Archivo | Para qué |
+| --- | --- |
+| `scanner.py` | Reparte el trabajo entre procesos y analiza el texto |
+| `rules.py` | Qué se busca, cómo se descartan los falsos avisos y cómo se explica |
+| `historial.py`, `papelera.py`, `contenido.py` | Git, papelera, comprimidos y documentos |
+| `huecos.py` | Navegadores, programas, puertos y ajustes |
+| `arreglar.py` | Lo único que cambia algo en el PC |
+| `comprobar.py` | Lo único que usa internet |
+| `gui.py`, `theme.py`, `report.py`, `store.py` | Ventana, aspecto, informe y memoria |
 
 ## Pruebas
 
 ```powershell
 python -m unittest discover tests
 ```
+
+Usan archivos y claves inventados en carpetas temporales. No tocan tu papelera ni tus archivos.

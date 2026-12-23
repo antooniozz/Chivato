@@ -39,7 +39,7 @@ class Detection(unittest.TestCase):
     def test_known_secrets(self):
         cases = {
             "github": GITHUB, "aws": AWS, "google": "AI" + "za" + RND[:35], "slack": "xo" + "xb-" + RND,
-            "stripe": "sk_" + "live_" + RND, "ai": "sk-" + "ant-" + RND, "npm": "np" + "m_" + RND,
+            "stripe": "sk_" + "live_" + RND, "anthropic": "sk-" + "ant-" + RND, "npm": "np" + "m_" + RND,
             "gitlab": "gl" + "pat-" + RND, "private_key": PEM,
             "jwt": jwt(9999999999), "url_password": "postgres://ana:" + PASSWORD + "@db.empresa.com/x",
         }

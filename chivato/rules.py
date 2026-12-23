@@ -107,7 +107,7 @@ GUIDES = {
     ),
     "password_file": Guide(
         "Posible lista de contraseñas",
-        "Por su nombre, este documento podría guardar contraseñas. Chivato no ha mirado lo que hay dentro.",
+        "Por su nombre, este documento podría guardar contraseñas. Chivato te avisa por el nombre, no por lo que hay dentro.",
         "Si es una lista de contraseñas, quien abra el archivo las tendría todas a la vez.",
         (
             "Ábrelo y comprueba qué contiene.",
@@ -182,7 +182,7 @@ GUIDES = {
         "Estas extensiones pueden leer todas las webs que visitas y además tus cookies o controlar el navegador.",
         "Muchas son de fiar, pero si una se vende o la atacan, podría robar tus sesiones con una actualización.",
         (
-            "Abre la página de extensiones del navegador y quita las que no uses o no reconozcas.",
+            "Escribe chrome://extensions (o edge://extensions) en la barra del navegador y quita las que no uses.",
             "En las demás, limita el acceso a los sitios donde haga falta.",
         ),
     ),
@@ -236,6 +236,29 @@ GUIDES = {
         "Según los permisos, otras personas de tu red podrían ver o cambiar lo que hay dentro.",
         ("Abre las propiedades de la carpeta, pestaña Compartir, y mira quién tiene acceso.", "Deja de compartir las que no uses."),
     ),
+    "git_history": Guide(
+        "Clave en el historial de un proyecto",
+        "Git guarda todas las versiones antiguas de cada archivo. En alguna de ellas hay una clave, aunque hoy ya no se vea.",
+        "Borrarla del archivo no basta: quien tenga el proyecto puede recuperarla en segundos.",
+        (
+            "Lo primero y más importante: anula la clave en su servicio y crea otra. Así la antigua deja de servir.",
+            "Guarda la nueva fuera del código, en un archivo .env que esté en .gitignore.",
+            "Si además quieres limpiar el historial, usa git filter-repo. Cambia todo el proyecto: haz antes una copia y "
+            "avisa a tu equipo.",
+        ),
+    ),
+    "trash": Guide(
+        "Clave en la papelera",
+        "Borraste este archivo, pero Windows lo guarda en la papelera por si quieres recuperarlo.",
+        "Cualquier persona o programa de tu PC puede sacarlo de ahí.",
+        ("Bórralo del todo desde aquí o vacía la papelera.", "Si la clave era real, anúlala también en su servicio."),
+    ),
+    "unsafe_setting": Guide(
+        "Ajuste que quita protección",
+        "Un programa está configurado para saltarse una comprobación de seguridad o guardar claves sin cifrar.",
+        "En una red poco segura, alguien podría hacerse pasar por el servidor o leer lo que envías.",
+        ("Abre el archivo y borra esa línea, salvo que sepas por qué está.", "Vuelve a probar el programa: lo normal es que funcione igual."),
+    ),
     "dump": Guide(
         "Copia de una base de datos",
         "Este archivo parece una copia o exportación de una base de datos.",
@@ -252,6 +275,14 @@ def _r(id, severity, guide, pattern, *keywords, group=0, history_only=False):
     return Rule(id, severity, guide, re.compile(pattern), keywords, group, history_only)
 
 
+def _fast(pattern: str, words: tuple[str, ...]) -> str:
+    """Si la regex empieza por un texto fijo, el motor salta de una aparición a otra en vez de probar letra a letra."""
+    word = re.escape(words[0])
+    if len(words) == 1 and pattern.startswith(word):
+        return f"{word}(?<![A-Za-z0-9_]{word}){pattern[len(word):]}"
+    return _B + pattern
+
+
 # El orden importa: lo concreto va primero y lo genérico no repite lo ya encontrado.
 RULES = (
     _r("private_key", URGENTE, "private_key",
@@ -265,11 +296,52 @@ RULES = (
     _r("gitlab", URGENTE, "token", _B + r"glpat-[\w\-]{20,60}", "glpat-"),
     _r("slack", URGENTE, "token", _B + r"xox[abprs]-[A-Za-z0-9\-]{20,200}", "xox"),
     _r("stripe", URGENTE, "token", _B + r"[sr]k_live_[A-Za-z0-9]{20,200}", "k_live_"),
-    _r("ai", URGENTE, "token", _B + r"sk-(?:ant-|proj-|svcacct-)[\w\-]{24,250}", "sk-ant-", "sk-proj-", "sk-svcacct-"),
+    _r("anthropic", URGENTE, "token", _B + r"sk-ant-[\w\-]{24,250}", "sk-ant-"),
+    _r("openai", URGENTE, "token", _B + r"sk-(?:(?:proj|svcacct|admin)-[\w\-]{24,250}|[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20})",
+       "sk-"),
     _r("huggingface", URGENTE, "token", _B + r"hf_[A-Za-z0-9]{30,60}" + _E, "hf_"),
     _r("npm", URGENTE, "token", _B + r"npm_[A-Za-z0-9]{36}" + _E, "npm_"),
     _r("sendgrid", URGENTE, "token", _B + r"SG\.[\w\-]{16,32}\.[\w\-]{32,64}", "SG."),
     _r("telegram", URGENTE, "token", _B + r"\d{8,10}:AA[\w\-]{33}(?![\w\-])", ":AA"),
+    *(_r(id, URGENTE, guide, _fast(pattern, words) + (_E if pattern[-1] in "}]" else ""), *words) for id, guide, pattern, *words in (
+        ("openrouter", "token", r"sk-or-v1-[0-9a-f]{64}", "sk-or-v1-"),
+        ("groq", "token", r"gsk_[A-Za-z0-9]{40,60}", "gsk_"),
+        ("xai", "token", r"xai-[A-Za-z0-9]{70,90}", "xai-"),
+        ("perplexity", "token", r"pplx-[A-Za-z0-9]{40,60}", "pplx-"),
+        ("replicate", "token", r"r8_[A-Za-z0-9]{37,40}", "r8_"),
+        ("google_oauth", "cloud", r"GOCSPX-[\w\-]{28}", "GOCSPX-"),
+        ("digitalocean", "cloud", r"do[opr]_v1_[a-f0-9]{64}", "_v1_"),
+        ("databricks", "cloud", r"dapi[a-f0-9]{32}(?:-\d)?", "dapi"),
+        ("heroku", "cloud", r"HRKU-[\w\-]{36,80}", "HRKU-"),
+        ("netlify", "cloud", r"nfp_[A-Za-z0-9]{36,40}", "nfp_"),
+        ("supabase_token", "cloud", r"(?:sbp_[a-f0-9]{40}|sb_secret_[\w\-]{24,60})", "sbp_", "sb_secret_"),
+        ("planetscale", "cloud", r"pscale_(?:pw|tkn|oauth)_[\w\-.]{32,64}", "pscale_"),
+        ("terraform", "cloud", r"[A-Za-z0-9]{14}\.atlasv1\.[\w\-]{60,70}", ".atlasv1."),
+        ("pulumi", "cloud", r"pul-[a-f0-9]{40}", "pul-"),
+        ("vault", "cloud", r"hvs\.[\w\-]{90,120}", "hvs."),
+        ("doppler", "cloud", r"dp\.(?:pt|st|sa|ct)\.[\w.\-]{40,60}", "dp."),
+        ("tailscale", "cloud", r"tskey-(?:auth|api|client)-[\w\-]{20,80}", "tskey-"),
+        ("grafana", "token", r"(?:glsa_[A-Za-z0-9]{32}_[A-Fa-f0-9]{8}|glc_[A-Za-z0-9+/]{32,400}={0,2})", "glsa_", "glc_"),
+        ("newrelic", "token", r"NRAK-[A-Z0-9]{27}", "NRAK-"),
+        ("sentry", "token", r"sntr[yu]s?_[A-Za-z0-9+/=_\-]{60,250}", "sntry"),
+        ("docker_hub", "token", r"dckr_(?:pat|oat)_[\w\-]{27,40}", "dckr_"),
+        ("pypi", "token", r"pypi-AgEIcHlwaS5vcmc[\w\-]{50,1000}", "pypi-AgEI"),
+        ("rubygems", "token", r"rubygems_[a-f0-9]{48}", "rubygems_"),
+        ("atlassian", "token", r"ATATT3[A-Za-z0-9_\-=]{180,220}", "ATATT3"),
+        ("notion", "token", r"ntn_[A-Za-z0-9]{40,60}", "ntn_"),
+        ("linear", "token", r"lin_(?:api|oauth)_[A-Za-z0-9]{40,64}", "lin_"),
+        ("figma", "token", r"figd_[\w\-]{40,60}", "figd_"),
+        ("postman", "token", r"PMAK-[a-f0-9]{24}-[a-f0-9]{34}", "PMAK-"),
+        ("airtable", "token", r"pat[A-Za-z0-9]{14}\.[a-f0-9]{64}", "pat"),
+        ("shopify", "token", r"shp(?:at|ca|pa|ss)_[a-fA-F0-9]{32}", "shp"),
+        ("square", "token", r"sq0(?:atp|csp)-[\w\-]{22,43}", "sq0"),
+        ("brevo", "token", r"xkeysib-[a-f0-9]{64}-[A-Za-z0-9]{16}", "xkeysib-"),
+        ("age", "private_key", r"AGE-SECRET-KEY-1[0-9A-Z]{58}", "AGE-SECRET-KEY-1"),
+        ("onepassword", "token", r"ops_eyJ[A-Za-z0-9+/=]{200,2000}", "ops_eyJ"),
+    )),
+    _r("slack_hook", REVISAR, "token", r"hooks\.slack\.com/(?:services|workflows)/([A-Za-z0-9+/]{40,60})", "hooks.slack.com/", group=1),
+    _r("discord_hook", REVISAR, "token", r"discord(?:app)?\.com/api/webhooks/\d{17,20}/([\w\-]{60,80})", "/api/webhooks/", group=1),
+    _r("netrc", REVISAR, "password", r"(?m)^[ \t]*machine\s+\S+\s+login\s+\S+\s+password\s+(\S{3,200})", "machine ", group=1),
     _r("docker", REVISAR, "token", r'"auth"\s*:\s*"([A-Za-z0-9+/]{16,}={0,2})"', '"auth"', group=1),
     _r("url_password", URGENTE, "url",
        r"://(?<=[a-zA-Z][a-zA-Z0-9+.\-]://)[^\s:/@\"'<>]{0,80}:([^\s/@\"'<>]{3,200})@[\w.\-\[]", "://", group=1),

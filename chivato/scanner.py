@@ -22,7 +22,7 @@ from functools import lru_cache
 from hashlib import blake2b
 from pathlib import Path
 
-from . import rules
+from . import contenido, historial, papelera, rules
 from .rules import CODE, CONFIG, EN_SU_SITIO, PROSE, REVISAR, URGENTE
 
 MAX_BYTES = 5 * 1024 * 1024
@@ -88,6 +88,8 @@ class Finding:
     names: list[str] = field(default_factory=list)
     note: str = ""
     reason: str = ""
+    shown: str = ""  # ruta para enseñar, si la real no se entiende (papelera)
+    refs: list[str] = field(default_factory=list)  # versiones de Git donde está
 
     @property
     def id(self) -> str:
@@ -118,11 +120,14 @@ class Result:
     cloud_only: int = 0
     unchanged: int = 0
     cancelled: bool = False
+    repos: int = 0
+    versions: int = 0
+    no_git: bool = False
 
 
 @dataclass
 class Task:
-    kind: str  # folder | files | env | programs
+    kind: str  # folder | files | env | programs | git
     area: str
     folder: str = ""
     files: list = field(default_factory=list)
@@ -141,6 +146,9 @@ class Batch:
     too_big: int = 0
     cloud_only: int = 0
     unchanged: int = 0
+    repos: int = 0
+    versions: int = 0
+    no_git: bool = False
     failed: bool = False
     error: str = ""
 
@@ -150,7 +158,8 @@ class Batch:
 def version() -> str:
     """Cambia cuando cambian los filtros: entonces hay que volver a mirarlo todo."""
     here = Path(__file__).parent
-    return blake2b(b"".join((here / f).read_bytes() for f in ("rules.py", "scanner.py", "huecos.py")), digest_size=8).hexdigest()
+    return blake2b(b"".join((here / f).read_bytes() for f in
+                            ("rules.py", "scanner.py", "huecos.py", "historial.py", "contenido.py", "papelera.py")), digest_size=8).hexdigest()
 
 
 def fingerprint(path: str, size: int, mtime: int) -> int:
@@ -173,6 +182,14 @@ def save_clean(file: str, clean: set[int]) -> None:
     tmp.parent.mkdir(parents=True, exist_ok=True)
     tmp.write_bytes(array("Q", clean).tobytes())
     os.replace(tmp, file)
+
+
+def readable(name: str) -> bool:
+    """¿Merece la pena mirar un archivo de un ZIP o del historial, a juzgar por su ruta?"""
+    parts = re.split(r"[\\/]", name.lower())
+    ext = os.path.splitext(parts[-1])[1]
+    return not (ext in SKIP_EXT or ext in CERT_EXT or parts[-1] in SKIP_NAMES or parts[-1].endswith((".min.js", ".min.css", ".map"))
+                or any(p in SKIP_DIRS for p in parts[:-1]))
 
 
 # --- análisis de un archivo ---------------------------------------------------
@@ -335,6 +352,19 @@ def _apply_location(f: Finding) -> Finding:
     return f
 
 
+def _in_trash(f: Finding, path: str, before: str) -> Finding:
+    f.path, f.guide = path, "trash"
+    if before != path:
+        f.shown = before
+    f.note = (f.note + " " if f.note else "") + "Está en la papelera: sigue en el disco hasta que se borre del todo."
+    return f
+
+
+def _settings(text: str, path: str, area: str) -> list[Finding]:
+    from . import huecos
+    return huecos.settings(area, path, text)
+
+
 # --- trabajadores -------------------------------------------------------------
 class Worker:
     """Hace tareas sueltas. No sabe nada del resto de la búsqueda."""
@@ -349,6 +379,8 @@ class Worker:
                 self._folder(task, out)
             elif task.kind == "files":
                 self._files(task.files, task, out)
+            elif task.kind == "git":
+                self._git(task, out)
             elif task.kind == "env":
                 self._environment(task, out)
             else:
@@ -376,6 +408,9 @@ class Worker:
                 out.findings.append(_apply_location(Finding(folder, "browser_profile", "browser_profile", REVISAR, task.area,
                                                             reason=rules.reason("browser_profile"))))
             return
+        if {"HEAD", "objects", "refs"} <= names:
+            out.todo.append(Task("git", task.area, folder))  # repositorio sin archivos, solo el historial
+            return
         parent = os.path.basename(folder).lower()
         files = []
         for entry in entries:
@@ -390,6 +425,7 @@ class Worker:
                         config = os.path.join(entry.path, "config")
                         if os.path.isfile(config):
                             files.append((config, None))
+                            out.todo.append(Task("git", task.area, folder))
                     elif not (name in SKIP_DIRS or name == "extensions" and parent.startswith(".")
                               or name == "framework" and parent == "storage"
                               or name.startswith("python3") and parent == "lib"
@@ -420,11 +456,15 @@ class Worker:
                 out.unreadable.append(path.lower())
 
     def _file(self, path: str, info: tuple | None, area: str, out: Batch) -> None:
-        found = _file_findings(path, area)
-        out.findings += [_apply_location(f) for f in found]
+        trash = papelera.inside(path)
+        label = papelera.original(path) if trash else path  # en la papelera los archivos pierden el nombre
+        place = (lambda f: _in_trash(f, path, label)) if trash else _apply_location
+        found = _file_findings(label, area)
+        out.findings += [place(f) for f in found]
         name = os.path.basename(path).lower()
         ext = os.path.splitext(name)[1]
-        if ext in SKIP_EXT or ext in CERT_EXT or name in SKIP_NAMES or name.endswith((".min.js", ".min.css")):
+        container = ext in contenido.CONTAINERS
+        if ext in SKIP_EXT and not container or ext in CERT_EXT or name in SKIP_NAMES or name.endswith((".min.js", ".min.css")):
             return
         if info is None:
             s = os.stat(path)
@@ -435,7 +475,7 @@ class Worker:
         if attributes & CLOUD_ONLY:
             out.cloud_only += 1
             return
-        if size > MAX_BYTES and ext != ".har" and not is_history(path):
+        if size > (contenido.MAX_FILE if container else MAX_BYTES) and ext != ".har" and not is_history(path):
             out.too_big += 1
             return
         mark = fingerprint(path, size, mtime)
@@ -443,20 +483,97 @@ class Worker:
             out.unchanged += 1
             out.clean.append(mark)
             return
-        with open(path, "rb", buffering=0) as fh:
-            text = _decode(fh.read(MAX_BYTES) if ext == ".har" else fh.read())
-        inside = scan_text(text, path, area) if text else []
+        if container:
+            inside = self._container(path, label, ext, area)
+        else:
+            with open(path, "rb", buffering=0) as fh:
+                text = _decode(fh.read(MAX_BYTES) if ext == ".har" else fh.read())
+            inside = scan_text(text, label, area) + _settings(text, label, area) if text else []
         if inside:
             if any(f.rule == "password_export" for f in found):
                 inside = []
-            out.findings += [_apply_location(f) for f in inside]
+            out.findings += [place(f) for f in inside]
         else:
             out.clean.append(mark)
 
     @staticmethod
+    def _container(path: str, label: str, ext: str, area: str) -> list[Finding]:
+        found: dict[str, Finding] = {}
+        where: dict[str, list[str]] = {}
+        for name, text in contenido.texts(path, ext, readable, _decode):
+            for f in scan_text(text, os.path.join(label, name), area):
+                f.path, f.lines = path, []
+                if f.guide == "log":
+                    f.guide = "password"
+                same = found.setdefault(f.rule, f)
+                if same is not f:
+                    same.count += f.count
+                    same.names += [n for n in f.names if n not in same.names][:5 - len(same.names)]
+                where.setdefault(f.rule, []).append(name)
+        if ext not in contenido.OFFICE:
+            for rule, names in where.items():
+                found[rule].note = "Está dentro, en: " + ", ".join(names[:3]) + (" y otros." if len(names) > 3 else ".")
+        return list(found.values())
+
+    def _git(self, task: Task, out: Batch) -> None:
+        """Una clave por regla y repositorio: la misma suele repetirse en decenas de versiones."""
+        repo = task.folder
+        if not historial.available(repo):
+            out.no_git = True
+            return
+        out.repos += 1
+        found: dict[str, Finding] = {}
+        values: dict[str, set[str]] = {}
+        for git_dir in historial.git_dirs(repo):
+            try:
+                names = {oid: name for oid, name in historial.versions(git_dir).items() if readable(name)}
+                marks = {oid: fingerprint("git:" + oid, 0, 0) for oid in names}
+                out.clean += [m for m in marks.values() if m in self.clean]
+                sizes = historial.sizes(git_dir, [oid for oid, m in marks.items() if m not in self.clean])
+                out.versions += len(marks) - len(sizes)
+                wanted = [oid for oid, size in sizes.items() if 0 < size <= historial.MAX_BLOB]
+                for oid, data in historial.blobs(git_dir, wanted):
+                    out.versions += 1
+                    name, text = names[oid], _decode(data)
+                    hits = {}
+                    for f in self._version(text, os.path.join(repo, name), task.area, hits) if text else ():
+                        same = found.setdefault(f.rule, f)
+                        values.setdefault(f.rule, set()).update(hits.get(f.rule, ()))
+                        if name not in same.names and len(same.names) < 5:
+                            same.names.append(name)
+                        if len(same.refs) < historial.MAX_REFS:
+                            same.refs.append(f"{git_dir}|{oid}|{name}")
+                    if not hits:
+                        out.clean.append(marks[oid])
+            except (OSError, subprocess.SubprocessError):
+                out.unreadable.append(repo.lower())
+                continue
+        host = historial.remote_host(historial.git_dirs(repo)[0])
+        for rule, f in found.items():
+            f.path, f.count = repo, len(values[rule]) or 1
+            f.note = (f"Este proyecto tiene una copia en {host}: quien pueda verlo allí puede ver también las versiones antiguas."
+                      if host else "Este proyecto no parece tener copia en internet, pero la clave viaja con él si lo compartes.")
+            out.findings.append(f)
+
+    @staticmethod
+    def _version(text: str, path: str, area: str, hits: dict) -> list[Finding]:
+        test = bool(TEST_FILE.search(path))
+        keep = []
+        for f in scan_text(text, path, area, lambda rule, value, line, name: hits.setdefault(rule, set()).add(value)):
+            if test and f.rule == "generic":
+                hits.pop("generic", None)  # contraseñas inventadas para las pruebas
+                continue
+            f.guide, f.lines, f.names = "git_history", [], []
+            keep.append(f)
+        for f in keep:
+            hits.setdefault(f.rule, set())
+        return keep
+
+    @staticmethod
     def _environment(task: Task, out: Batch) -> None:
         for name, value in user_environment().items():
-            for f in scan_text(f"{name}={value}", f"Variable de entorno: {name}", task.area):
+            text, path = f"{name}={value}", f"Variable de entorno: {name}"
+            for f in scan_text(text, path, task.area) + _settings(text, path, task.area):
                 f.lines = []
                 out.findings.append(f)
 
@@ -602,6 +719,9 @@ class Scanner:
                 r.too_big += batch.too_big
                 r.cloud_only += batch.cloud_only
                 r.unchanged += batch.unchanged
+                r.repos += batch.repos
+                r.versions += batch.versions
+                r.no_git |= batch.no_git
                 clean.update(batch.clean)
                 if batch.failed and batch.task.area not in r.failed_areas:
                     r.failed_areas.append(batch.task.area)
@@ -663,6 +783,9 @@ def default_areas() -> list[Area]:
              [str(p) for p in history if p.is_file()], "terminal"),
         Area("home", "Mis carpetas", "Documentos, Descargas, Escritorio...", [str(home)]),
     ]
+    trash = papelera.folders()
+    if trash:
+        areas.append(Area("trash", "Papelera", "Lo que borraste y sigue en el disco", trash))
     system = {"windows", "program files", "program files (x86)", "programdata", "users", "perflogs", "recovery",
               "$recycle.bin", "system volume information", "documents and settings", "msocache", "$windows.~bt",
               "$winreagent", "windows.old", "python313"}

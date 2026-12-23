@@ -181,7 +181,8 @@ def programs(area: str, roaming: Path, local: Path) -> list[Finding]:
                                 "FileZilla guarda aquí contraseñas sin cifrar, solo disfrazadas."))
     configs = [roaming / "Claude/claude_desktop_config.json", roaming / "Code/User/mcp.json", roaming / "Code/User/settings.json",
                roaming / "Cursor/User/settings.json", roaming / "Windsurf/User/settings.json",
-               local / "github-copilot/apps.json"]
+               local / "github-copilot/apps.json", roaming / "Zed/settings.json",
+               *sorted(roaming.glob("*/User/globalStorage/*/settings/*mcp*.json"))]
     for file in configs:
         try:
             text = file.read_text("utf-8-sig", "replace")
@@ -189,6 +190,30 @@ def programs(area: str, roaming: Path, local: Path) -> list[Finding]:
             continue
         out += scan_text(text, str(file), area)
     return out
+
+
+_SETTINGS = (
+    (re.compile(r"(?i)(?:^|[\\/])\.gitconfig$|[\\/]\.git[\\/]config$"), (
+        (re.compile(r"(?im)^\s*sslVerify\s*=\s*(?:false|0|no|off)\s*$"), "Git no comprueba con qué servidor habla (sslVerify = false)."),
+        (re.compile(r"(?im)^\s*helper\s*=\s*store\b"), "Git guarda tus claves en un archivo sin cifrar (credential.helper = store)."))),
+    (re.compile(r"(?i)[\\/]\.ssh[\\/]config$"), (
+        (re.compile(r"(?im)^\s*StrictHostKeyChecking[\s=]+(?:no|off)\b"), "SSH acepta cualquier servidor sin avisar (StrictHostKeyChecking no)."),
+        (re.compile(r"(?ims)^\s*Host\s+\*\s*$(?:(?!^\s*Host\s).)*?^\s*ForwardAgent[\s=]+yes\b"),
+         "SSH presta tus claves a todos los servidores a los que entras (ForwardAgent yes)."))),
+    (re.compile(r"(?i)[\\/]\.npmrc$"), (
+        (re.compile(r"(?im)^\s*strict-ssl\s*=\s*false\b"), "npm no comprueba con qué servidor habla (strict-ssl=false)."),)),
+    (re.compile(r"(?i)[\\/][._]curlrc$"), (
+        (re.compile(r"(?im)^\s*(?:-k|--?insecure)\b"), "curl no comprueba con qué servidor habla (insecure)."),)),
+    (re.compile(r"^Variable de entorno: "), (
+        (re.compile(r"(?i)^(?:NODE_TLS_REJECT_UNAUTHORIZED=0|GIT_SSL_NO_VERIFY=(?:1|true)|PYTHONHTTPSVERIFY=0)$"),
+         "Esta variable desactiva la comprobación de los servidores en todos los programas que la usan."),)),
+)
+
+
+def settings(area: str, path: str, text: str) -> list[Finding]:
+    """Ajustes que quitan protección en Git, SSH, npm y curl."""
+    reasons = [reason for file, checks in _SETTINGS if file.search(path) for check, reason in checks if check.search(text)]
+    return [_finding(area, path, "unsafe_setting", "unsafe_setting", REVISAR, " ".join(reasons), count=len(reasons))] if reasons else []
 
 
 def winscp(area: str) -> list[Finding]:

@@ -11,9 +11,11 @@ import sys
 import threading
 import time
 import tkinter as tk
+import webbrowser
 from tkinter import filedialog, messagebox, ttk
 
 from . import scanner
+from . import arreglar, comprobar, papelera
 from .pista import has_hint, hints
 from .report import export_text, where, write_report
 from .rules import EN_SU_SITIO, GUIDES, REVISAR, URGENTE, reason
@@ -147,7 +149,7 @@ class App(tk.Tk):
             child.destroy()
 
     def report_callback_exception(self, exc, value, tb):
-        messagebox.showerror("Chivato", f"Algo ha fallado: {exc.__name__}. Tus archivos no se han tocado.")
+        messagebox.showerror("Chivato", f"Algo ha fallado: {exc.__name__}. Vuelve a intentarlo.")
 
     def _close(self) -> None:
         self.cancel.set()
@@ -162,7 +164,7 @@ class App(tk.Tk):
         bottom = tk.Frame(self.body, bg=BG)
         bottom.pack(side="bottom", fill="x")
         self.start = self.button(bottom, "Comenzar", self.begin, "Main.TButton", fill="x")
-        self.label(bottom, "Solo leo: no borro ni cambio nada, y nada sale de tu PC.", 9, MUTED, pady=(self.px(8), 0))
+        self.label(bottom, "No borro ni envío nada si no me lo pides tú, aviso por aviso.", 9, MUTED, pady=(self.px(8), 0))
 
         self.header("¡Hola! Soy Chivato", "Busco contraseñas y claves olvidadas en tu PC y te digo qué hacer con ellas.")
         card = self.card(self.body, pady=(self.px(14), self.px(10)))
@@ -376,7 +378,8 @@ class App(tk.Tk):
             self.header("¡Todo en orden!", "No he encontrado nada preocupante.")
         if not self.scan:
             last = self.store.last
-            text = f"{plural(last['files'], 'archivo')}, {ago(last['when'])}."
+            repos = f" y {plural(last['repos'], 'proyecto')} de Git" if last.get("repos") else ""
+            text = f"{plural(last['files'], 'archivo')}{repos}, {ago(last['when'])}."
             if last.get("updated"):
                 text += " He mejorado mis filtros, así que esta vez no comparo con la anterior."
             if last["new"] or last["resolved"]:
@@ -435,8 +438,9 @@ class App(tk.Tk):
         new = set() if self.scan else set(self.store.last["new"])
         for key, f in rows.items():
             if key not in self.shown:
-                folder = os.path.basename(os.path.dirname(f.path))
-                text = ("Nuevo  ·  " if key in new else "") + os.path.basename(f.path) + (f"  ·  en {folder}" if folder else "")
+                path = f.shown or f.path
+                folder = os.path.basename(os.path.dirname(path))
+                text = ("Nuevo  ·  " if key in new else "") + os.path.basename(path) + (f"  ·  en {folder}" if folder else "")
                 item = self.tree.insert("", "end", text=f"  {GUIDES[f.guide].title}\n  {text}",
                                         image=self.theme.images["dot-" + f.severity])
                 self.shown[key] = item
@@ -485,12 +489,11 @@ class App(tk.Tk):
         path = self.label(place, where(f), 9, MUTED, bg=CARD)
         path.configure(font=("Consolas", 9), wrap="char")
         if f.names:
-            self.label(place, ("Nombre: " if len(f.names) == 1 else "Nombres: ") + ", ".join(f.names), 9, MUTED, bg=CARD)
+            word = "Archivo" if f.guide == "git_history" else "Nombre"
+            self.label(place, word + (": " if len(f.names) == 1 else "s: ") + ", ".join(f.names), 9, MUTED, bg=CARD)
         if f.note:
             self.label(place, f.note, 10, bg=CARD, pady=(self.px(4), 0))
-        if os.path.exists(f.path):
-            self.button(place, "Abrir la carpeta", lambda: self._reveal(f.path), "CardMain.TButton", anchor="w",
-                        pady=(self.px(8), 0))
+        self._actions(place, f)
 
         box = self.card(self.body, fill="both", expand=True)
         text = CopyText(box, grow=False, bg=CARD, fg=TEXT, font=(FONT, 10), height=4, width=10, spacing2=self.px(2))
@@ -515,11 +518,14 @@ class App(tk.Tk):
 
     def _find_hint(self, f: Finding, show) -> None:
         """Lee el archivo en otro hilo: puede ser grande o estar en Ubuntu."""
+        self._in_background(lambda: hints(f) or ["Ya no la encuentro ahí: puede que la hayas cambiado o borrado."], show)
+
+    def _in_background(self, work, show) -> None:
         found = []
 
         def read() -> None:
             try:
-                lines = hints(f) or ["Ya no la encuentro ahí: puede que la hayas cambiado o borrado."]
+                lines = work()
             except FileNotFoundError:
                 lines = ["Ese archivo ya no existe. Si la clave era real, anúlala igualmente en su servicio."]
             except OSError:
@@ -535,6 +541,53 @@ class App(tk.Tk):
                 self.after(50, wait)
         threading.Thread(target=read, daemon=True).start()
         wait()
+
+    def _actions(self, parent, f: Finding) -> None:
+        """Botones para arreglarlo, de dos en dos."""
+        buttons = []
+        if self.scan is None:  # con la búsqueda en marcha, los archivos aún se están leyendo
+            buttons += [(fix.label, lambda fix=fix: self._fix(f, fix)) for fix in arreglar.fixes(f)]
+            if comprobar.can_check(f):
+                buttons.append(("¿Sigue activa?", lambda: self._check_key(f)))
+        if f.rule in arreglar.REVOKE:
+            name, url = arreglar.REVOKE[f.rule]
+            buttons.append((f"Anular en {name}", lambda: webbrowser.open(url)))
+        if os.path.exists(f.path):
+            buttons.append(("Abrir la carpeta", lambda: self._reveal(f.path)))
+        grid = tk.Frame(parent, bg=CARD)
+        grid.pack(fill="x", pady=(self.px(8), 0))
+        for i, (text, command) in enumerate(buttons):
+            grid.columnconfigure(i % 2, weight=1, uniform="actions")
+            ttk.Button(grid, text=text, command=command, style="CardMain.TButton" if i == 0 else "CardSoft.TButton").grid(
+                row=i // 2, column=i % 2, sticky="ew", padx=(self.px(8) if i % 2 else 0, 0), pady=(self.px(8) if i > 1 else 0, 0))
+        if self.scan is not None:
+            self.label(parent, "Cuando termine la búsqueda podrás arreglarlo desde aquí.", 9, MUTED, bg=CARD, pady=(self.px(6), 0))
+
+    def _fix(self, f: Finding, fix) -> None:
+        if not messagebox.askyesno("Chivato", fix.question, icon="warning", default="no", parent=self):
+            return
+        try:
+            done = arreglar.apply(f, fix.key)
+        except arreglar.CannotFix as e:
+            messagebox.showwarning("Chivato", str(e), parent=self)
+            return
+        self.store.solve(f)
+        if has_hint(f):
+            done += "\n\nSi la clave era real, anúlala también en su servicio: alguien podría tener una copia."
+        messagebox.showinfo("Chivato", done, parent=self)
+        self.show_results()
+
+    def _check_key(self, f: Finding) -> None:
+        name = comprobar.SERVICES[f.rule][0]
+        if not messagebox.askyesno("Chivato", f"Para saberlo tengo que enviar la clave a {name}, su propio servicio, por una conexión "
+                                   "segura. No se envía a nadie más ni cambia nada.\n\n¿La compruebo?", default="no", parent=self):
+            return
+        self.config(cursor="watch")
+
+        def show(lines: list[str]) -> None:
+            self.config(cursor="")
+            messagebox.showinfo("Chivato", lines[0], parent=self)
+        self._in_background(lambda: [comprobar.check_all(f)], show)
 
     @staticmethod
     def _reveal(path: str) -> None:

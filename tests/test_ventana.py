@@ -139,6 +139,37 @@ class Window(unittest.TestCase):
         self.assertIn("password: Tr••••", seen)
         self.assertNotIn("Tr3", seen)
 
+    def test_fix_asks_first(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "a.txt"
+            file.write_text("gh" + "p_" + "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5", "utf-8")
+            f = Finding(str(file), "github", "token", URGENTE, "home")
+            self.scan.result.findings.append(f)
+            self.app.show_detail(f)
+            self.assertNotIn("Borrar archivo", self.buttons())  # aún está buscando
+            self.scan.finish.set()
+            self.wait(lambda: self.app.store.last is not None)
+            self.app.show_detail(f)
+            self.assertLessEqual({"Borrar archivo", "¿Sigue activa?", "Anular en GitHub"}, set(self.buttons()))
+            with mock.patch.object(gui, "messagebox") as box, mock.patch.object(gui.papelera, "folders", lambda: []):
+                box.askyesno.return_value = False
+                self.buttons()["Borrar archivo"].invoke()
+                self.buttons()["¿Sigue activa?"].invoke()
+                self.assertTrue(file.exists())
+                box.askyesno.return_value = True
+                self.buttons()["Borrar archivo"].invoke()
+            self.assertFalse(file.exists())
+            self.assertEqual([], self.app.store.findings())
+            self.assertEqual("results", self.app.screen)
+
+    def buttons(self):
+        def walk(widget):
+            for child in widget.winfo_children():
+                if isinstance(child, gui.ttk.Button):
+                    yield str(child.cget("text")), child
+                yield from walk(child)
+        return dict(walk(self.app.body))
+
     def test_ignore_while_scanning_and_cancel(self):
         self.scan.result.findings.append(finding("a.txt"))
         self.app._ignore(self.scan.result.findings[0])

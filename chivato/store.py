@@ -52,6 +52,12 @@ class Store:
         """Avisos conocidos que no se han descartado."""
         return [f for f in map(lambda d: Finding(**d), self.data["known"]) if not self.is_ignored(f)]
 
+    def solve(self, f: Finding) -> None:
+        """Quita un aviso que ya se ha arreglado."""
+        self.data["known"] = [d for d in self.data["known"] if Finding(**d).id != f.id]
+        self.data["last"]["new"] = [i for i in self.data["last"]["new"] if i != f.id]
+        self.save()
+
     def is_ignored(self, f: Finding) -> bool:
         # Si en el mismo archivo aparecen más claves que cuando se descartó, vuelve a avisar.
         return f.count <= self.data["ignored"].get(f.id, 0)
@@ -100,6 +106,9 @@ class Store:
             "too_big": result.too_big,
             "cloud_only": result.cloud_only,
             "failed": result.failed_areas,
+            "repos": result.repos,
+            "versions": result.versions,
+            "no_git": result.no_git,
         }
         self.save()
         return self.data["last"]
@@ -132,6 +141,8 @@ def coverage_note(last: dict) -> str:
         parts.append(f"{last['unreadable']} sin permiso de lectura")
     if last["too_big"]:
         parts.append(f"{last['too_big']} demasiado grandes")
+    if last.get("no_git"):
+        parts.append("el historial de los proyectos, porque no encuentro Git")
     if last["cloud_only"]:
         parts.append(f"{last['cloud_only']} que solo están en la nube")
     return "Sin mirar: " + ", ".join(parts) + "." if parts else ""

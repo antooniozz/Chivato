@@ -35,7 +35,7 @@ ol{margin:4px 0;padding-left:24px}li{margin:4px 0}
 
 
 def where(f) -> str:
-    text = f.path
+    text = f.shown or f.path
     if f.lines:
         text += (" · línea " if len(f.lines) == 1 else " · líneas ") + ", ".join(map(str, f.lines))
         if f.count > len(f.lines):

@@ -1,0 +1,89 @@
+"""¿Sigue funcionando esta clave? Es la única parte de Chivato que usa internet, y solo cuando se pulsa el botón.
+
+La clave se envía únicamente a la web oficial de su propio servicio, con una consulta que no cambia nada. No se siguen
+redirecciones, para que no acabe en otro sitio.
+"""
+
+import base64
+import json
+import ssl
+import urllib.error
+import urllib.request
+
+from .fuentes import secrets
+from .scanner import Finding
+
+ACTIVE, DEAD, UNKNOWN = "activa", "anulada", "sin saber"
+
+
+def _bearer(key: str) -> dict:
+    return {"Authorization": "Bearer " + key}
+
+
+SERVICES = {
+    "github": ("GitHub", "https://api.github.com/user", _bearer),
+    "gitlab": ("GitLab", "https://gitlab.com/api/v4/user", _bearer),
+    "slack": ("Slack", "https://slack.com/api/auth.test", _bearer),
+    "openai": ("OpenAI", "https://api.openai.com/v1/models", _bearer),
+    "anthropic": ("Anthropic", "https://api.anthropic.com/v1/models",
+                  lambda key: {"x-api-key": key, "anthropic-version": "2023-06-01"}),
+    "groq": ("Groq", "https://api.groq.com/openai/v1/models", _bearer),
+    "huggingface": ("Hugging Face", "https://huggingface.co/api/whoami-v2", _bearer),
+    "stripe": ("Stripe", "https://api.stripe.com/v1/balance",
+               lambda key: {"Authorization": "Basic " + base64.b64encode((key + ":").encode()).decode()}),
+    "sendgrid": ("SendGrid", "https://api.sendgrid.com/v3/scopes", _bearer),
+    "npm": ("npm", "https://registry.npmjs.org/-/whoami", _bearer),
+    "digitalocean": ("DigitalOcean", "https://api.digitalocean.com/v2/account", _bearer),
+}
+
+
+class _Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def _get(url: str, headers: dict) -> tuple[int, bytes]:
+    opener = urllib.request.build_opener(_Stay, urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+    request = urllib.request.Request(url, headers={"User-Agent": "Chivato", "Accept": "application/json", **headers})
+    try:
+        with opener.open(request, timeout=10) as answer:
+            return answer.status, answer.read(20000)
+    except urllib.error.HTTPError as e:
+        return e.code, b""
+
+
+def can_check(f: Finding) -> bool:
+    return f.rule in SERVICES
+
+
+def check(rule: str, key: str, get=_get) -> str:
+    _, url, headers = SERVICES[rule]
+    try:
+        status, body = get(url, headers(key))
+    except (OSError, ValueError):
+        return UNKNOWN
+    if rule == "slack" and status == 200:  # Slack contesta 200 aunque la clave no valga
+        try:
+            answer = json.loads(body)
+        except ValueError:
+            return UNKNOWN
+        dead = {"invalid_auth", "account_inactive", "token_revoked", "token_expired"}
+        return ACTIVE if answer.get("ok") else DEAD if answer.get("error") in dead else UNKNOWN
+    # 403: la clave existe, pero no tiene permiso para esta consulta.
+    return ACTIVE if status in (200, 403) else DEAD if status == 401 else UNKNOWN
+
+
+def check_all(f: Finding, get=_get) -> str:
+    """Una frase para la persona, con todas las claves distintas del aviso."""
+    keys = list(dict.fromkeys(value for _, value, *_ in secrets(f)))[:5]
+    if not keys:
+        return "Ya no encuentro la clave en ese archivo."
+    name = SERVICES[f.rule][0]
+    states = [check(f.rule, key, get) for key in keys]
+    active = states.count(ACTIVE)
+    if active:
+        text = "Sigue activa" if len(keys) == 1 else f"{active} de {len(keys)} siguen activas"
+        return f"⚠ {text}. Anúlala en {name} cuanto antes."
+    if UNKNOWN in states:
+        return f"No lo he podido saber: {name} no ha dado una respuesta clara."
+    return f"{name} ya no la acepta: está anulada o caducada."
