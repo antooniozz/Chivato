@@ -4,12 +4,14 @@ import hashlib
 import json
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from chivato import cebo, emergencia, filtraciones, nota, repetidas
+from chivato import cebo, emergencia, filtraciones, ia, nota, repetidas
 from chivato.report import export, write_report
 from chivato.rules import EN_SU_SITIO, REVISAR, URGENTE
 from chivato.scanner import Area, Finding, Result, Scanner
@@ -164,8 +166,11 @@ class Leaks(Temp):
         self.asked = []
         tail = hashlib.sha1(leaked.encode()).hexdigest().upper()
 
-        def get(url, headers, limit):
+        def get(url, headers, limit, data=None):
             self.asked.append(url)
+            if data:
+                self.sent = json.loads(data)["hashes"]
+                return 200, json.dumps({"secrets": [{"hash": h, "count": 3, "location": {"u": self.link}} for h in self.sent[:1]]}).encode()
             lines = ["0" * 35 + ":0", "A" * 35 + ":9"] + ([f"{tail[5:]}:{times}"] if url.endswith(tail[:5]) else [])
             return 200, "\r\n".join(lines).encode()
         return get
@@ -194,7 +199,7 @@ class Leaks(Temp):
         one = {"breach": "Vieja", "xposed_date": "2015", "xposed_data": "Email addresses;Passwords;", "password_risk": "plaintext"}
         two = {"breach": "Nueva", "xposed_date": "2026", "xposed_data": "Email addresses;Names;Cosas raras", "password_risk": "unknown"}
         answers = [{"ExposedBreaches": {"breaches_details": [two, one]}}, {"ExposedBreaches": None}]
-        get = lambda url, headers, limit: asked.append(url) or (200, json.dumps(answers.pop(0)).encode())
+        get = lambda url, headers, limit, data=None: asked.append(url) or (200, json.dumps(answers.pop(0)).encode())
         first, second = filtraciones.email("ana+a&b=c@ejemplo.com", get)
         self.assertEqual(("Vieja", True, True), (first.name, first.password, first.readable))
         self.assertEqual(["nombre"], second.data)
@@ -210,9 +215,103 @@ class Leaks(Temp):
         self.write("token.txt", f"token {ONE}")
         self.scan()
         gone = Finding(str(self.files / "no_existe.ini"), "generic", "password", REVISAR, "home")
-        looked, found = filtraciones.mine([gone, *self.store.findings()], self.service("Perro-Azul-7719"))
-        self.assertEqual(2, looked)  # las claves de un servicio no van
-        self.assertEqual([("Perro-Azul-7719", 57)], [(value, times) for _, value, times in found])
+        self.link = "https://github.com/ana/tienda/blob/x/a.txt"
+        done = filtraciones.mine([gone, *self.store.findings()], self.service("Perro-Azul-7719"))
+        self.assertEqual((2, 1, 0, []), (done.passwords, done.keys, done.left, done.failed))
+        self.assertEqual([("Perro-Azul-7719", 57, ""), (ONE, 3, self.link)], [x[1:] for x in done.found])
+        self.assertEqual(1, len(self.sent))  # las contraseñas de persona no van a GitGuardian
+        self.assertNotIn(ONE, repr((self.asked, self.sent)))
+        self.link = "https://otro.example/robo"  # solo se enlaza a GitHub
+        self.assertEqual("", filtraciones.mine(self.store.findings(), self.service("nada")).found[0][3])
+
+    def test_one_service_down_does_not_hide_the_other(self):
+        self.write("web.ini", 'db_password = "Perro-Azul-7719"\n')
+        self.write("token.txt", f"token {ONE}")
+        self.scan()
+        good = self.service("Perro-Azul-7719")
+        done = filtraciones.mine(self.store.findings(), lambda url, h, n, data=None: (429, b"") if data else good(url, h, n))
+        self.assertEqual((1, 0, 1, 1), (done.passwords, done.keys, len(done.found), len(done.failed)))
+
+    def test_only_unguessable_keys_travel(self):
+        of = lambda rule: Finding("x", rule, "token", REVISAR, "home")
+        for rule, value, ok in (("github", ONE, True), ("generic", "a81f" * 2 + "9c3e7b20d4f65e1c8a07b9d2", True), ("generic", "MiPerroSeLlamaToby2019casa", False),
+                                ("generic", "Toby-12-03-2019-casanueva", False), ("generic", "corta123", False), ("seed", ONE, False), ("docker", ONE, False)):
+            self.assertEqual(ok, filtraciones.is_key(of(rule), value), value)
+
+
+class SecondOpinion(Temp):
+    def answer(self, opinions, **more):
+        return json.dumps({"is_error": False, "result": "", "structured_output": {"resumen": "Empieza por el 1.", "avisos": opinions}, **more}).encode()
+
+    def test_no_key_reaches_claude(self):
+        secret = "Perro-Azul-7719"
+        self.write("web.ini", f'db_password = "{secret}"\n')
+        self.write(f"nota-{ONE}.txt", f"token {ONE}")
+        self.write("dos.txt", f"token {TWO}")
+        self.scan()
+        findings = self.store.united()
+        findings[0].note = f"nota con {TWO} dentro"
+        text = ia.message(findings)
+        for value in (secret, ONE, TWO):
+            self.assertNotIn(value, text)
+            self.assertNotIn(value[6:14], text)
+        self.assertIn("[clave oculta]", text)
+        self.assertNotIn(f"\\{Path.home().name}\\", text)
+        self.assertIn("No las pidas", ia.ORDERS)
+
+    def test_claude_gets_no_tools_nor_stray_keys(self):
+        args = ia.command("claude")
+        self.assertEqual("", args[args.index("--tools") + 1])
+        for flag in ("--safe-mode", "--strict-mcp-config", "--no-session-persistence"):
+            self.assertIn(flag, args)
+        with mock.patch.dict("os.environ", {"ANTHROPIC_API_KEY": "x", "ANTHROPIC_BASE_URL": "http://otro"}):
+            self.assertFalse([k for k in ia._clean_environment() if k.startswith("ANTHROPIC")])
+
+    def test_shape_says_little(self):
+        self.assertIn("al azar", ia.shape(ONE))
+        self.assertIn("ejemplo", ia.shape("your_password_here"))
+        self.assertEqual(ia.shape("Perro-Azul-7719"), ia.shape("Gato-Verde-44180"[:15]))
+
+    def test_opinions_are_kept_until_the_alert_changes(self):
+        self.write("a.txt", f"token {ONE}")
+        self.scan()
+        findings = self.store.united()
+        one = {"numero": 1, "opinion": "arreglar", "motivo": "Es real.", "solucion": "Anúlala."}
+        raw = self.answer([one, {**one, "numero": 9}, {**one, "opinion": "otra"}])  # números y opiniones que no existen se ignoran
+        with mock.patch.object(ia, "program", lambda: "claude"):
+            said = ia.ask(findings, threading.Event(), lambda *a: raw)
+        self.store.add_opinions(said.summary, said.opinions, findings)
+        store = Store(self.store.folder)
+        f = store.findings()[0]
+        self.assertEqual("arreglar", store.opinion(f)["opinion"])
+        f.count += 1
+        self.assertIsNone(store.opinion(f))
+        (self.files / "a.txt").unlink()
+        self.scan()
+        self.assertEqual({}, self.store.data["ai"]["opinions"])
+
+    def test_failures_are_explained(self):
+        for raw, word in ((b"", "actualizarlo"), (b"[]", "actualizarlo"), (self.answer([], is_error=True, result="Please run /login"), "sesión"),
+                          (self.answer([], is_error=True, result="usage limit reached"), "límite"), (self.answer([]), "ningún"),
+                          (json.dumps({"is_error": False, "result": "hola"}).encode(), "entiendo")):
+            with self.assertRaisesRegex(ia.Failed, word):
+                ia.read(raw, [])
+
+    def test_state(self):
+        done = lambda out: mock.patch.object(ia.subprocess, "run", lambda *a, **k: mock.Mock(stdout=out))
+        with mock.patch.object(ia, "program", lambda: None):
+            self.assertEqual(ia.MISSING, ia.state())
+        with mock.patch.object(ia, "program", lambda: "claude"):
+            for out, state in ((b'{"loggedIn": true}', ia.READY), (b'{"loggedIn": false}', ia.CLOSED), (b"error", ia.CLOSED)):
+                with done(out):
+                    self.assertEqual(state, ia.state())
+
+    def test_stops_a_slow_answer(self):
+        cancel = threading.Event()
+        cancel.set()
+        with self.assertRaisesRegex(ia.Failed, "parado"):
+            ia._run([sys.executable, "-c", "import time; time.sleep(60)"], "x", cancel)
+        self.assertEqual(set(), ia._jobs)
 
 
 class Bait(Temp):

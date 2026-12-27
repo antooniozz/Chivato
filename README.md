@@ -121,15 +121,36 @@ Dice si tus datos están en filtraciones conocidas. Solo se conecta cuando pulsa
 | Tu correo | [XposedOrNot](https://xposedornot.com) | El correo |
 | Una contraseña que escribes | [Have I Been Pwned](https://haveibeenpwned.com/Passwords) | 5 caracteres de su huella, que comparten miles de contraseñas |
 | Las contraseñas de tus avisos, hasta 100 a la vez | Have I Been Pwned | Lo mismo, por cada una |
+| Las claves de programas de tus avisos, hasta 100 a la vez | [GitGuardian](https://www.gitguardian.com/hasmysecretleaked), que vigila lo que se publica en GitHub | Su huella |
 
 - Ni lo que escribes ni los resultados se guardan.
-- Las claves de servicios, como las de GitHub, no están en esas listas: para ellas sirve **¿Sigue activa?**
+- A GitGuardian solo van claves largas y al azar, de cuya huella no se puede sacar la clave. Si una se parece a una contraseña pensada por una
+  persona, no se envía. Tampoco las frases de carteras. Si la clave está publicada, se enlaza el sitio cuando GitGuardian lo dice.
+- GitGuardian pone un límite de consultas al día. **¿Sigue activa?** te dice además si la clave aún funciona.
 - Si no aparece nada, no es una garantía: hay filtraciones que nadie ha publicado.
 - XposedOrNot es gratis para uso personal y permite 25 búsquedas por hora.
 
 **Guía para hackeos.** Un plan ordenado para cuando los nervios no dejan pensar: desconectar, proteger el correo, llamar al banco, anular claves, cerrar
 sesiones, limpiar el PC y denunciar. Añade un paso por cada servicio del que haya encontrado claves, con su enlace, y recuerda por
 dónde vas. Los teléfonos y organismos son los de España.
+
+## Revisar con IA
+
+<img src="docs/img/ia.png" width="300" alt="Opinión de Claude: por dónde empezar y qué hacer con cada aviso">
+
+Claude da una segunda opinión: qué avisos hay que arreglar, cuáles parecen falsa alarma, cuáles están bien donde están y por dónde empezar.
+Usa el programa Claude Code y la sesión que ya tengas en el PC. Si falta alguno de los dos, la pantalla explica cómo ponerlo.
+
+**Claude no ve ninguna clave:**
+
+- Recibe una ficha por aviso: tipo, ruta, nombre de la variable y cómo es la clave por fuera («larga, parece hecha al azar»). No va ninguna
+  línea de tus archivos, y antes de enviarla se tapa cualquier clave conocida que se hubiera colado, por ejemplo en el nombre de un archivo.
+- Se abre sin herramientas, en una carpeta vacía: no puede leer tu PC ni ejecutar nada.
+- Lleva la orden de no pedir las claves ni intentar adivinarlas.
+- **Ver lo que se envía** enseña el texto completo antes de mandarlo.
+
+Las rutas y los nombres de tus archivos sí llegan a Anthropic, con tu nombre de usuario tapado. Gasta un poco de tu límite de uso y mira
+hasta 40 avisos cada vez. Es una opinión y puede fallar: Chivato no cambia ni descarta nada por ella.
 
 ## Protección automática
 
@@ -191,11 +212,12 @@ Chivato ha parado este guardado: parece que lleva claves.
   - **Descargar la lista** baja las denuncias públicas (unos 250 MB, que se quedan en unos 25). La comparación se hace en tu PC:
     nadie se entera de qué tienes instalado.
   - **Buscar** y **Comprobar**, en «Revisar mis filtraciones», como se explica en su apartado.
+  - **Analizar**, en «Revisar con IA», envía a Claude la ficha de los avisos, sin claves.
 - **Anular en…** abre tu navegador sin enviar la clave.
 - **Nunca guarda una clave** ni la incluye en el informe o el JSON. Al abrir un aviso enseña solo unos pocos caracteres para
   que la reconozcas, y únicamente en pantalla.
 - **Qué recuerda:** en `%USERPROFILE%\.chivato` quedan rutas, líneas, nombres de variables, tipos de aviso y huellas de los
-  archivos ya revisados. También tus notas anteriores, los pasos del plan y dónde está el cebo, sin la clave.
+  archivos ya revisados. También tus notas anteriores, lo que opinó Claude, los pasos del plan y dónde está el cebo, sin la clave.
   No compartas esa carpeta, el informe ni el JSON: dicen dónde están tus claves.
 - **No se fía de los proyectos que lee.** Un repositorio ajeno puede traer trampas en su configuración, así que Chivato no
   usa órdenes de Git que ejecuten programas externos.
@@ -240,7 +262,8 @@ Python y Tkinter, sin dependencias.
 | `freno.py`, `vigilar.py` | Freno en Git y revisión semanal |
 | `paquetes.py` | Paquetes y extensiones, y la descarga de la lista |
 | `repetidas.py`, `nota.py` | Claves en varios sitios y nota de 0 a 100 |
-| `filtraciones.py`, `emergencia.py` | Correo y contraseñas filtrados, y guía para hackeos |
+| `filtraciones.py`, `emergencia.py` | Correo, contraseñas y claves filtrados, y guía para hackeos |
+| `ia.py` | Segunda opinión de Claude, sin enseñarle las claves |
 | `cebo.py` | Clave cebo |
 | `comprobar.py` | Lo único que envía una clave entera por internet, si se lo pides |
 | `gui.py`, `lista.py`, `theme.py`, `report.py`, `store.py` | Ventana, acordeones, aspecto, informe y memoria |

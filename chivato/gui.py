@@ -17,7 +17,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from . import scanner
-from . import arreglar, cebo, comprobar, emergencia, filtraciones, freno, nota, papelera, paquetes, repetidas, vigilar
+from . import arreglar, cebo, comprobar, emergencia, filtraciones, freno, ia, nota, papelera, paquetes, repetidas, vigilar
 from .lista import CLOSED, ICONS, AlertList
 from .pista import has_hint, hints, mask
 from .report import export_text, where, write_report
@@ -125,13 +125,13 @@ class LevelTile(ttk.Frame):
 class MenuRow(tk.Frame):
     """Una fila que lleva a otra pantalla: icono, título, cómo está y una flecha."""
 
-    def __init__(self, parent, app, icon: str, title: str, command):
+    def __init__(self, parent, app, icon: str, title: str, command, gap=8):
         super().__init__(parent, bg=CARD, takefocus=1, cursor="hand2", highlightthickness=app.px(2), highlightbackground=CARD,
                          highlightcolor=MAIN)
         px = app.px
         parts = [tk.Label(self, image=app.theme.images["tile"], text=icon, compound="center", font=(ICONS, 13), fg=MAIN, bd=0),
                  tk.Label(self, text=CLOSED, font=(ICONS, 9), fg=MUTED, bd=0)]
-        parts[0].pack(side="left", padx=(px(6), px(12)), pady=px(8))
+        parts[0].pack(side="left", padx=(px(6), px(12)), pady=px(gap))
         parts[1].pack(side="right", padx=(px(8), px(8)))
         side = tk.Frame(self)
         side.pack(side="left", fill="x", expand=True)
@@ -215,7 +215,7 @@ class App(tk.Tk):
         self.title("Chivato")
         self.iconphoto(True, self.theme.mascot["contento"])
         self.configure(bg=BG)
-        self.geometry(f"{self.px(480)}x{min(self.px(770), self.winfo_screenheight() - self.px(90))}")
+        self.geometry(f"{self.px(480)}x{min(self.px(800), self.winfo_screenheight() - self.px(90))}")
         self.minsize(self.px(440), self.px(560))
         self.body = tk.Frame(self, bg=BG)
         self.body.pack(fill="both", expand=True, padx=self.px(22), pady=self.px(18))
@@ -231,6 +231,9 @@ class App(tk.Tk):
         self.download: paquetes.Download | None = None
         self.opened: dict[str, set[str]] = {}  # acordeones abiertos en cada gravedad
         self.back = None
+        self.ai_busy = False
+        self.ai_error = ""
+        self.ai_stop = threading.Event()
         self.list_top = 0.0  # por dónde iba la lista al abrir un aviso
         self.bind("<Escape>", self._go_back)
         self.bind("<Alt-Left>", self._go_back)
@@ -285,6 +288,7 @@ class App(tk.Tk):
 
     def _close(self) -> None:
         self.cancel.set()
+        ia.stop()
         if self.download:
             self.download.cancel()
         for job in self.tk.splitlist(self.tk.call("after", "info")):
@@ -302,7 +306,7 @@ class App(tk.Tk):
                  font=(FONT, 9)).pack(pady=(self.px(8), 0))
 
         title, text = "¡Hola! Soy Chivato", "Busco contraseñas y claves olvidadas en tu PC y te digo qué hacer con ellas."
-        if self.winfo_screenheight() - self.px(90) < self.px(770):  # pantalla baja: el pájaro va al lado
+        if self.winfo_screenheight() - self.px(90) < self.px(800):  # pantalla baja: el pájaro va al lado
             self.header(title, text)
         else:
             tk.Label(self.body, image=self.theme.mascot["saludo"], bg=BG).pack()
@@ -330,15 +334,18 @@ class App(tk.Tk):
         outer = ttk.Frame(self.body, style="Card.TFrame")
         outer.pack(fill="x", pady=(self.px(12), self.px(16)))
         menu = tk.Frame(outer, bg=CARD)
+        gap = 3 if self.winfo_screenheight() - self.px(90) < self.px(680) else 8  # sin sitio, las filas se juntan para que quepan todas
         menu.pack(fill="x", padx=self.px(10), pady=self.px(8))
-        self.places = MenuRow(menu, self, "\ue721", "Dónde miro", self.show_places)
-        self.guard_row = MenuRow(menu, self, "\uea18", "Protección automática", self.show_guards)
-        self.list_row = MenuRow(menu, self, "\ue7b8", "Paquetes maliciosos", self._get_list)
-        self.help_row = MenuRow(menu, self, "\ue7ba", "Revisar mis filtraciones", self.show_leaks)
+        self.places = MenuRow(menu, self, "\ue721", "Dónde miro", self.show_places, gap)
+        self.guard_row = MenuRow(menu, self, "\uea18", "Protección automática", self.show_guards, gap)
+        self.list_row = MenuRow(menu, self, "\ue7b8", "Paquetes maliciosos", self._get_list, gap)
+        self.help_row = MenuRow(menu, self, "\ue7ba", "Revisar mis filtraciones", self.show_leaks, gap)
         done = len(self.store.data["emergency"])
         self.help_row.set(f"Guía para hackeos: {plural(done, 'paso')} {'hecho' if done == 1 else 'hechos'}" if done else
                           "Tu correo, tus contraseñas y guía para hackeos")
-        for i, row in enumerate((self.places, self.guard_row, self.list_row, self.help_row)):
+        self.ai_row = MenuRow(menu, self, "\ue8bd", "Revisar con IA", self.show_ai, gap)
+        self.ai_row.set("Claude te da una segunda opinión, sin ver tus claves")
+        for i, row in enumerate((self.places, self.guard_row, self.list_row, self.help_row, self.ai_row)):
             if i:
                 tk.Frame(menu, bg=LINE, height=1).pack(fill="x", padx=(self.px(60), self.px(8)))
             row.pack(fill="x")
@@ -691,43 +698,58 @@ class App(tk.Tk):
     # --- mis filtraciones -------------------------------------------------
     def show_leaks(self) -> None:
         self.open("leaks", ("Inicio", self.show_start))
-        self.header("Revisar mis filtraciones", "Mira si tu correo o tus contraseñas andan por internet.")
+        self.header("Revisar mis filtraciones", "Mira si tu correo, tus contraseñas o tus claves andan por internet.")
         box = tk.Frame(self.body, bg=BG)
         box.pack(fill="both", expand=True, pady=(self.px(12), 0))
         inside = self._scroll(box, BG)
 
         outer = ttk.Frame(inside, style="Card.TFrame")
-        outer.pack(fill="x", pady=(0, self.px(12)))
+        outer.pack(fill="x", pady=(0, self.px(14)))
         guide = MenuRow(outer, self, "\ue7ba", "Guía para hackeos", self.show_emergency)
         guide.pack(fill="x", padx=self.px(10), pady=self.px(8))
         done, total = self.store.data["emergency"], emergencia.steps(self.store.findings())
         ready = sum(s.key in done for s in total)
         guide.set(f"{ready} de {len(total)} pasos hechos" if ready else "Si crees que te han robado, empieza por aquí")
 
-        card = self.card(inside, pady=(0, self.px(12)))
-        self.label(card, "Tu correo", 12, bold=True, bg=CARD)
-        self.label(card, f"Al pulsar Buscar se lo envío a {filtraciones.EMAILS}, un servicio gratuito, por una conexión segura. Yo no lo guardo.",
-                   9, MUTED, bg=CARD, pady=(self.px(2), self.px(8)))
+        card = self.card(inside, pady=(0, self.px(14)))
+        self._heading(card, "Tu correo")
+        self._note(card, f"Al pulsar Buscar se lo envío a {filtraciones.EMAILS}, un servicio gratuito, por una conexión segura. Yo no lo guardo.")
         self.mail = self._form(card, "Buscar", self._search_mail)
 
-        card = self.card(inside, pady=(0, self.px(12)))
-        self.label(card, "Una contraseña", 12, bold=True, bg=CARD)
-        self.label(card, f"No sale de tu PC: a {filtraciones.PASSWORDS} solo le envío 5 caracteres de su huella, que comparten miles de contraseñas.",
-                   9, MUTED, bg=CARD, pady=(self.px(2), self.px(8)))
+        card = self.card(inside, pady=(0, self.px(14)))
+        self._heading(card, "Una contraseña")
+        self._note(card, f"No sale de tu PC: a {filtraciones.PASSWORDS} solo le envío 5 caracteres de su huella, que comparten miles de contraseñas.")
         self.word = self._form(card, "Comprobar", self._search_password, "•")
 
         card = self.card(inside)
-        self.label(card, "Las contraseñas de tus avisos", 12, bold=True, bg=CARD)
-        self.label(card, "Compruebo a la vez las que he encontrado en tu PC, igual que la de arriba.", 9, MUTED, bg=CARD, pady=(self.px(2), self.px(8)))
+        self._heading(card, "Todo lo que he encontrado en tu PC")
+        self._note(card, f"Compruebo las contraseñas como la de arriba. Las claves largas de programas, en {filtraciones.KEYS}, que vigila lo que se "
+                         "publica en GitHub: le envío su huella, de la que no se pueden sacar.")
         button = self.button(card, "Comprobar todas", self._search_mine, "CardSoft.TButton", anchor="w")
         result = tk.Frame(card, bg=CARD)
         result.pack(fill="x")
         self.all_mine = [None, button, result]
-        if not any(f.rule in filtraciones.RULES for f in self.store.findings()):
+        if not any(has_hint(f) for f in self.store.findings()):
             button.state(["disabled"])
             self._say(result, "No tengo ninguna. Haz antes una búsqueda en tu PC." if not self.store.last else "No hay ninguna en tus avisos.", MUTED)
         self.leaks_inside = inside
         self._reach(inside)
+
+    def _heading(self, card, text: str, color=TEXT) -> None:
+        self.label(card, text, 13, color, True, bg=CARD, pady=(self.px(2), self.px(6)))
+
+    def _note(self, card, text: str) -> None:
+        self.label(card, text, 10, MUTED, bg=CARD, pady=(0, self.px(10)))
+
+    def _pair(self, card, first: tuple, second: tuple) -> None:
+        """Dos botones, uno al lado del otro."""
+        row = tk.Frame(card, bg=CARD)
+        row.pack(fill="x", pady=(self.px(2), self.px(4)))
+        self.button(row, *first, "CardMain.TButton", side="left")
+        self.button(row, *second, "CardSoft.TButton", side="left", padx=(self.px(10), 0))
+
+    def _line(self, card) -> None:
+        tk.Frame(card, bg=LINE, height=1).pack(fill="x", pady=self.px(12))
 
     def _form(self, card, text: str, command, hide: str = "") -> list:
         """Una casilla con su botón. Da [casilla, botón, hueco para la respuesta]."""
@@ -822,28 +844,184 @@ class App(tk.Tk):
 
     def _search_mine(self) -> None:
         def draw(result, answer) -> None:
-            looked, found = answer
+            found = answer.found
+            for text in answer.failed:
+                self._say(result, text)
+            looked = " y ".join(filter(None, (plural(answer.passwords, "contraseña") if answer.passwords else "", plural(answer.keys, "clave") + (
+                " de programas" if answer.keys != 1 else " de programa") if answer.keys else "")))
             if not looked:
-                self._say(result, "Ya no encuentro ninguna en esos archivos.", MUTED)
+                if not answer.failed:
+                    self._say(result, "No encuentro ninguna que pueda comprobar.", MUTED)
                 return
-            self._say(result, f"●  {number(len(found))} de {number(looked)} {'está filtrada' if len(found) == 1 else 'están filtradas'}",
-                      LEVELS[URGENTE if found else EN_SU_SITIO][2], True)
-            for f, value, times in found[:12]:
-                self._link(result, f"{mask(value)}  ·  {number(times)} {'vez' if times == 1 else 'veces'}  ·  {shorten(where(f), 34)}", lambda f=f: self.show_detail(f))
+            self._say(result, "●  " + (f"{number(len(found))} {'está filtrada' if len(found) == 1 else 'están filtradas'}" if found else
+                                       "Ninguna está en las filtraciones conocidas"), LEVELS[URGENTE if found else EN_SU_SITIO][2], True)
+            self._say(result, f"He mirado {looked}." + (f" Quedan {number(answer.left)} por mirar: son más de las que puedo comprobar a la vez."
+                                                         if answer.left else ""), MUTED)
+            for f, value, times, url in found[:12]:
+                self._line(result)
+                self._link(result, mask(value), lambda f=f: self.show_detail(f), 10)
+                self.label(result, f"{number(times)} {'vez' if times == 1 else 'veces'}  ·  {Path(f.shown or f.path).name}", 10, MUTED, bg=CARD, pady=(self.px(3), 0))
+                if url:
+                    self._link(result, "Ver dónde está publicada", lambda url=url: webbrowser.open(url))
+            if found:
+                self._line(result)
             if len(found) > 12:
                 self._say(result, f"Y {number(len(found) - 12)} más.", MUTED)
             if found:
-                self._say(result, "Pulsa una para ver dónde está y cambiarla.", MUTED)
+                self._say(result, "Pulsa una para ver dónde está. Cámbiala o anúlala en su servicio: borrar el archivo no basta.", MUTED)
         found = self.store.findings()
         self._look_up(self.all_mine, lambda: filtraciones.mine(found), draw)
 
-    def _link(self, parent, text: str, command) -> tk.Label:
-        link = tk.Label(parent, text=text, bg=CARD, fg=MAIN, font=(FONT, 9, "underline"), cursor="hand2", anchor="w", bd=0, pady=0, width=1,
+    def _link(self, parent, text: str, command, size=9) -> tk.Label:
+        link = tk.Label(parent, text=text, bg=CARD, fg=MAIN, font=(FONT, size, "underline"), cursor="hand2", anchor="w", bd=0, pady=0, width=1,
                         takefocus=1, highlightthickness=1, highlightbackground=CARD, highlightcolor=MAIN)
         link.pack(fill="x", pady=(self.px(2), 0))
         for event in ("<Button-1>", "<Return>"):
             link.bind(event, lambda e: command())
         return link
+
+    # --- revisar con IA ---------------------------------------------------
+    def _to_ask(self) -> list[Finding]:
+        """Los siguientes que toca analizar: primero los que no tienen opinión y, dentro, los más graves."""
+        return sorted(self.store.united(), key=lambda f: self.store.opinion(f) is not None)[:ia.MOST]
+
+    def show_ai(self) -> None:
+        if self.screen not in ("ai", "ai_text"):
+            self.ai_back = ("Avisos", self.show_results) if self.screen == "results" else ("Inicio", self.show_start)
+        self.open("ai", self.ai_back)
+        self.header("Revisar con IA", "Claude mira tus avisos y te dice cuáles importan y cómo arreglarlos.")
+        box = tk.Frame(self.body, bg=BG)
+        box.pack(fill="both", expand=True, pady=(self.px(12), 0))
+        inside = self.ai_inside = self._scroll(box, BG)
+
+        self.ai_card = self.card(inside, pady=(0, self.px(14)))
+        self._draw_ai_state("Mirando si tienes Claude..." if not self.ai_busy else "", None)
+        if not self.ai_busy:
+            card = self.ai_card
+            self._in_background(ia.state, lambda state: card.winfo_exists() and self._draw_ai_state("", state))
+
+        self._draw_opinions(inside)
+        card = self.card(inside, pady=(0, self.px(14)))
+        self._heading(card, "Claude no ve tus claves")
+        self._note(card, "Le digo qué tipo de clave es, en qué carpeta está y cómo es por fuera, por ejemplo «larga y al azar». La clave no va, y "
+                         "Claude se abre sin permiso para leer archivos.")
+        self._note(card, "Los nombres de tus carpetas y archivos sí se envían a Anthropic, la empresa de Claude.")
+        see = self.button(card, "Ver lo que se envía", self.show_ai_text, "CardSoft.TButton", anchor="w")
+        if not self.store.united():
+            see.state(["disabled"])
+        self._reach(inside)
+
+    def _draw_ai_state(self, text: str, state) -> None:
+        card, ask = self.ai_card, self._to_ask()
+        for child in card.winfo_children():
+            child.destroy()
+        if self.ai_busy:
+            self._heading(card, "Claude está pensando...")
+            self._note(card, "Suele tardar menos de un minuto. Puedes seguir usando Chivato.")
+            self.button(card, "Parar", self.ai_stop.set, "CardSoft.TButton", anchor="w", pady=(self.px(2), self.px(4)))
+        elif text:
+            self.label(card, text, 10, MUTED, bg=CARD)
+        elif state == ia.READY:
+            new = sum(self.store.opinion(f) is None for f in ask)
+            self._heading(card, "●  Claude está listo", LEVELS[EN_SU_SITIO][2])
+            self._note(card, "Uso la sesión que ya tienes abierta en este PC. Gasta un poco de tu límite de uso." if ask else
+                             "No tengo avisos que enseñarle. Haz antes una búsqueda.")
+            if ask:
+                self.button(card, f"Analizar {plural(new, 'aviso')}" if new else "Analizar otra vez", self._ask_ai,
+                            "CardMain.TButton" if new else "CardSoft.TButton", anchor="w", pady=(self.px(2), self.px(4)))
+        elif state == ia.CLOSED:
+            self._heading(card, "Falta entrar en tu cuenta")
+            self._note(card, "Tienes Claude, pero sin sesión abierta. Al pulsar el botón se abrirán una ventana negra y tu navegador: entra allí con tu "
+                             "cuenta y vuelve aquí. Yo no veo tu contraseña.")
+            self._pair(card, ("Iniciar sesión", self._login_ai), ("Ya he entrado", self.show_ai))
+        elif state == ia.MISSING:
+            self._heading(card, "Falta instalar Claude")
+            self._note(card, "Hace falta un plan de pago de Claude. Se instala en dos pasos:")
+            self.label(card, f"1.  Abre {'PowerShell' if sys.platform == 'win32' else 'una terminal'}, pega esta orden y pulsa Intro:", 10, bg=CARD)
+            order = tk.Frame(card, bg=BG)
+            order.pack(fill="x", pady=self.px(8))
+            self.label(order, ia.INSTALL, 10, padx=self.px(10), pady=self.px(8)).configure(font=("Consolas", 10))
+            self.label(card, "2.  Vuelve aquí y pulsa «Ya está». Te ayudaré a entrar en tu cuenta.", 10, bg=CARD, pady=(0, self.px(12)))
+            self._pair(card, ("Copiar la orden", self._copy_install), ("Ya está", self.show_ai))
+            self._link(card, "Ver la guía oficial", lambda: webbrowser.open(ia.HELP), 10)
+        else:  # no se ha podido ni preguntar
+            self.label(card, "No he podido mirar si tienes Claude. Prueba otra vez.", 10, bg=CARD)
+        if self.ai_error and not self.ai_busy and not text:
+            self.label(card, self.ai_error, 10, LEVELS[URGENTE][2], bg=CARD, pady=(self.px(8), 0))
+        self._reach(self.ai_inside)
+
+    def _copy_install(self) -> None:
+        self.clipboard_clear()
+        self.clipboard_append(ia.INSTALL)
+
+    def _login_ai(self) -> None:
+        try:
+            ia.login()
+        except ia.Failed as e:
+            messagebox.showwarning("Chivato", str(e), parent=self)
+
+    def _ask_ai(self) -> None:
+        """Sigue aunque se cambie de pantalla."""
+        chosen, self.ai_busy, self.ai_error = self._to_ask(), True, ""
+        self.ai_stop = stop = threading.Event()
+        self._draw_ai_state("", None)
+
+        def work():
+            try:
+                return ia.ask(chosen, stop)
+            except ia.Failed as e:
+                return str(e)
+            except Exception:
+                return "Algo ha fallado y Claude no ha podido mirarlos."
+
+        def show(answer) -> None:
+            self.ai_busy = False
+            if isinstance(answer, ia.Answer):
+                self.store.add_opinions(answer.summary, answer.opinions, chosen)
+            else:
+                self.ai_error = answer
+            if self.screen == "ai":
+                self.show_ai()
+        self._in_background(work, show)
+
+    def _draw_opinions(self, inside) -> None:
+        said = [(f, o) for f in self.store.united() if (o := self.store.opinion(f))]
+        if not said:
+            return
+        ai = self.store.data["ai"]
+        card = self.card(inside, pady=(0, self.px(14)))
+        self._heading(card, "Por dónde empezar")
+        self.label(card, ai["summary"], 11, bg=CARD, pady=(0, self.px(10)))
+        self._note(card, f"Opinión de Claude, {ago(ai['when'])}. Puede equivocarse: no cambio ni descarto nada por ella.")
+        colors = {ia.REAL: URGENTE, ia.DOUBT: REVISAR, ia.FINE: EN_SU_SITIO, ia.FALSE: EN_SU_SITIO}
+        for verdict, title in ia.VERDICTS.items():
+            group = [(f, o) for f, o in said if o["opinion"] == verdict]
+            if not group:
+                continue
+            card = self.card(inside, pady=(0, self.px(14)))
+            self._heading(card, f"●  {title} ({len(group)})", LEVELS[colors[verdict]][2])
+            for i, (f, o) in enumerate(group):
+                if i:
+                    self._line(card)
+                self._link(card, shorten(Path(f.shown or f.path).name, 46), lambda f=f: self.show_detail(f), 11)
+                self.label(card, GUIDES[f.guide].title, 9, MUTED, bg=CARD, pady=(self.px(1), self.px(6)))
+                self.label(card, o["motivo"], 10, bg=CARD, pady=(0, self.px(6)))
+                self.label(card, "Qué hacer", 10, MAIN, True, bg=CARD)
+                self.label(card, o["solucion"], 10, bg=CARD, pady=(self.px(1), self.px(4)))
+
+    def show_ai_text(self) -> None:
+        self.open("ai_text", ("Revisar con IA", self.show_ai))
+        self.label(self.body, "Lo que recibe Claude", 16, bold=True)
+        self.label(self.body, "Este es el texto completo: mis instrucciones y la ficha de cada aviso.", 9, MUTED, pady=(self.px(2), self.px(10)))
+        box = self.card(self.body, fill="both", expand=True)
+        text = CopyText(box, "Preparándolo...", grow=False, bg=CARD, fg=TEXT, font=("Consolas", 9), height=4, width=10)
+        bar = ttk.Scrollbar(box, command=text.yview, style="Thin.Vertical.TScrollbar")
+        text.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        text.pack(fill="both", expand=True)
+        chosen = self._to_ask()
+        self._in_background(lambda: ia.ORDERS + "\n\n" + ia.message(chosen),
+                            lambda got: text.winfo_exists() and text.set(got if isinstance(got, str) else got[0]))
 
     # --- guía para hackeos ------------------------------------------------
     def show_emergency(self) -> None:
@@ -1044,6 +1222,9 @@ class App(tk.Tk):
             if self.store.data["ignored"]:
                 self.button(bottom, "Ver descartados", self._restore, side="left")
 
+            if self.findings:
+                self.button(self.body, "Pedir una segunda opinión a Claude", self.show_ai, side="bottom", fill="x", pady=(self.px(12), 0))
+
         c = counts(self.findings)
         if self.scan:
             _, _, self.summary = self.header("Sigo buscando", "", "izquierda")
@@ -1153,7 +1334,10 @@ class App(tk.Tk):
         parts = [("Por qué te aviso", "title"), (f.reason or reason(f.rule), ""), ("Qué es", "title"), (g.what, ""),
                  ("Qué puede pasar", "title"), (g.risk, ""), ("Qué hacer", "title"),
                  *((f"{n}.  {s}", "step") for n, s in enumerate(g.steps, 1))]
-
+        said = self.store.opinion(f)
+        if said:
+            parts = [("Qué opina Claude", "title"), (f"{ia.VERDICTS[said['opinion']]}. {said['motivo']}", ""), (said["solucion"], ""),
+                     ("Es una opinión: puede equivocarse, porque no ve la clave.", "")] + parts
 
         def show(lines: list[str]) -> None:
             top = [("Qué clave es", "title"), *((line, "") for line in lines)] if lines else []

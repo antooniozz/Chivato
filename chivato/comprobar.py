@@ -42,9 +42,9 @@ class _Stay(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _get(url: str, headers: dict, limit: int = 20000) -> tuple[int, bytes]:
+def _get(url: str, headers: dict, limit: int = 20000, data: bytes | None = None) -> tuple[int, bytes]:
     opener = urllib.request.build_opener(_Stay, urllib.request.HTTPSHandler(context=ssl.create_default_context()))
-    request = urllib.request.Request(url, headers={"User-Agent": "Chivato", "Accept": "application/json", **headers})
+    request = urllib.request.Request(url, data, headers={"User-Agent": "Chivato", "Accept": "application/json", **headers})
     try:
         with opener.open(request, timeout=10) as answer:
             return answer.status, answer.read(limit)

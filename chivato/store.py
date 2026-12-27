@@ -23,7 +23,7 @@ class Store:
         self.file = self.folder / "memoria.json"
         self.data = {"last": None, "known": [], "scanned": [], "ignored": {}, "selected": None, "folders": [],
                      "offered": ["terminal", "home", "drive", "wsl"], "rules": "",
-                     "same": {}, "history": [], "bait": None, "emergency": []}
+                     "same": {}, "history": [], "bait": None, "emergency": [], "ai": {"when": "", "summary": "", "opinions": {}}}
         self.recovered = False
         try:
             loaded = json.loads(self.file.read_text("utf-8"))
@@ -75,6 +75,18 @@ class Store:
         now = nota.point(counts(self.united()), datetime.now().isoformat(timespec="seconds"))
         return nota.line(self.data["history"], now)
 
+    def opinion(self, f: Finding) -> dict | None:
+        """Lo que dijo Claude de este aviso, si no ha cambiado desde entonces."""
+        said = self.data["ai"]["opinions"].get(f.id)
+        return said if said and said["count"] == f.count else None
+
+    def add_opinions(self, summary: str, opinions: dict[str, dict], findings: list[Finding]) -> None:
+        count = {f.id: f.count for f in findings}
+        ai = self.data["ai"]
+        self.data["ai"] = {"when": datetime.now().isoformat(timespec="seconds"), "summary": summary,
+                           "opinions": {**ai["opinions"], **{i: {**o, "count": count[i]} for i, o in opinions.items()}}}
+        self.save()
+
     def solve(self, f: Finding) -> None:
         """Quita un aviso que ya se ha arreglado."""
         self.data["known"] = [d for d in self.data["known"] if Finding(**d).id != f.id]
@@ -120,6 +132,8 @@ class Store:
         merged.sort(key=lambda f: (order[f.severity], f.path.lower()))
         self.data["known"] = [f.to_dict() for f in merged]
         self.data["same"] = repetidas.number(list(current.values()), kept)
+        alive = {f.id for f in merged}
+        self.data["ai"]["opinions"] = {i: o for i, o in self.data["ai"]["opinions"].items() if i in alive}
         self.data["scanned"] = sorted(before | checked)
         self.data["rules"] = version()
         self.data["last"] = {

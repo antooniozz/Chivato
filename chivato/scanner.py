@@ -805,7 +805,7 @@ class Scanner:
                 for p in crew:
                     p.terminate()  # solo leen: se pueden cortar en cualquier momento
                 for p in crew:
-                    p.join(1)
+                    p.join(3)  # con el PC muy cargado, Windows tarda en cerrarlos
                 for q in (tasks, out):
                     q.cancel_join_thread()
                     q.close()

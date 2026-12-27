@@ -2,6 +2,8 @@
 
 - Contraseñas: Have I Been Pwned. Solo se envían 5 caracteres de su huella, que comparten miles de contraseñas; la respuesta se
   compara aquí. La contraseña no sale del PC.
+- Claves de servicios: HasMySecretLeaked, de GitGuardian, que vigila lo que se publica en GitHub. Se envía la huella completa, porque
+  con solo el comienzo el límite diario no da ni para diez claves. Son claves largas y al azar: de su huella no se pueden sacar.
 - Correo: XposedOrNot. Aquí sí hay que enviar el correo.
 
 Ni el correo, ni las contraseñas, ni los resultados se guardan.
@@ -10,16 +12,18 @@ Ni el correo, ni las contraseñas, ni los resultados se guardan.
 import hashlib
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from urllib.parse import quote
 
 from .comprobar import _get
 from .fuentes import has_value, secrets
 from .scanner import Finding
 
-PASSWORDS, EMAILS = "Have I Been Pwned", "XposedOrNot"
+PASSWORDS, EMAILS, KEYS = "Have I Been Pwned", "XposedOrNot", "GitGuardian"
 _RANGE = "https://api.pwnedpasswords.com/range/"
 _EMAIL = "https://api.xposedornot.com/v1/breach-analytics?email="
+_KEYS = "https://api.hasmysecretleaked.com/v1/hashes"
+_SALT = hashlib.sha256(b"GitGuardian").digest()  # la pide el servicio, es pública
 RULES = {"generic", "url_password", "history_password", "wifi", "netrc", "nuget"}  # las que pone una persona, no un servicio
 MOST = 100  # contraseñas distintas en una sola comprobación
 _DATA = {"passwords": "contraseña", "phone numbers": "teléfono", "physical addresses": "dirección", "dates of birth": "fecha de nacimiento",
@@ -41,13 +45,22 @@ class Leak:
     readable: bool  # la contraseña estaba sin proteger o casi
 
 
-def _ask(url: str, headers: dict, limit: int, get, name: str) -> bytes:
+@dataclass
+class Check:
+    passwords: int = 0  # cuántas distintas se han mirado
+    keys: int = 0
+    left: int = 0  # las que no han cabido en esta vez
+    found: list[tuple[Finding, str, int, str]] = field(default_factory=list)  # aviso, clave, veces, enlace si lo hay
+    failed: list[str] = field(default_factory=list)  # lo que no se ha podido mirar, para decirlo
+
+
+def _ask(url: str, headers: dict, limit: int, get, name: str, data: bytes | None = None) -> bytes:
     try:
-        status, body = get(url, headers, limit)
+        status, body = get(url, headers, limit, data)
     except (OSError, ValueError):
         raise Failed(f"No he podido conectar con {name}. Comprueba la conexión y prueba otra vez.") from None
     if status == 429:
-        raise Failed(f"{name} me pide esperar: he hecho muchas consultas seguidas. Prueba dentro de una hora.")
+        raise Failed(f"{name} me pide esperar: he hecho muchas consultas seguidas. Prueba más tarde.")
     if status != 200:
         raise Failed(f"{name} no responde bien ahora mismo. Prueba más tarde.")
     return body
@@ -83,17 +96,71 @@ def email(address: str, get=_get) -> list[Leak]:
     return sorted(sorted(out, key=lambda x: x.year, reverse=True), key=lambda x: not x.password)
 
 
-def mine(findings: list[Finding], get=_get) -> tuple[int, list[tuple[Finding, str, int]]]:
-    """Comprueba las contraseñas de los avisos. Da (cuántas distintas ha mirado, [(aviso, contraseña, veces)])."""
-    values: dict[str, Finding] = {}
+def is_random(value: str) -> bool:
+    """Larga y al azar: nadie puede dar con ella probando, así que su huella no la descubre."""
+    return (len(value) >= 20 and not re.search(r"\s", value) and len(set(value)) >= 12
+            and bool(re.search(r"\d", value)) and bool(re.search(r"[a-zA-Z]", value)))
+
+
+def _no_words(value: str) -> bool:
+    """Una contraseña larga que ha pensado una persona sí se podría adivinar: esas no van."""
+    return len(value) >= 24 and len(re.findall(r"\d+", value)) >= 3 and not re.search(r"[a-z]{5}|[A-Z]{5}", value)
+
+
+def is_key(f: Finding, value: str) -> bool:
+    if f.rule in ("seed", "docker"):  # una cartera, y usuario con contraseña
+        return False
+    return is_random(value) and (f.rule not in RULES or _no_words(value))
+
+
+def keys(values: list[str], get=_get) -> dict[str, tuple[int, str]]:
+    """Cuáles se han publicado en GitHub: clave -> (veces, enlace a un sitio donde está, o vacío)."""
+    seals = {hashlib.scrypt(v.encode("utf-8", "surrogatepass"), salt=_SALT, n=2048, r=8, p=1, dklen=32).hex(): v for v in values}
+    if not seals:
+        return {}
+    body = _ask(_KEYS, {"Content-Type": "application/json"}, 5_000_000, get, KEYS, json.dumps({"hashes": list(seals)}).encode())
+    out = {}
+    try:
+        for hit in json.loads(body)["secrets"]:
+            url = str((hit.get("location") or {}).get("u") or "")
+            if hit["hash"] in seals and int(hit["count"]) > 0:
+                out[seals[hit["hash"]]] = (int(hit["count"]), url if url.startswith("https://github.com/") or url.startswith("https://gist.github.com/") else "")
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise Failed(f"No entiendo la respuesta de {KEYS}. Prueba más tarde.") from None
+    return out
+
+
+def mine(findings: list[Finding], get=_get) -> Check:
+    """Mira las contraseñas y las claves de los avisos. Si un servicio falla, lo dice y sigue con el otro."""
+    people: dict[str, Finding] = {}
+    random: dict[str, Finding] = {}
     for f in findings:
-        if f.rule not in RULES or not has_value(f):
+        if not has_value(f):
             continue
         try:
             for _, value, *_ in secrets(f):
-                values.setdefault(value, f)
+                if f.rule in RULES:
+                    people.setdefault(value, f)
+                if is_key(f, value):
+                    random.setdefault(value, f)
         except Exception:  # un archivo que ya no está o dañado no impide mirar los demás
             continue
-    chosen = list(values.items())[:MOST]
-    found = [(f, value, times) for value, f in chosen if (times := password(value, get))]
-    return len(chosen), sorted(found, key=lambda x: -x[2])
+    # Primero las de servicios conocidos; las demás contraseñas largas, después.
+    order = sorted(random, key=lambda v: random[v].rule in RULES)
+    out = Check(left=max(len(people) - MOST, 0) + max(len(order) - MOST, 0))
+    seen: dict[str, tuple[Finding, int, str]] = {}
+    try:
+        for value, f in list(people.items())[:MOST]:
+            if times := password(value, get):
+                seen[value] = (f, times, "")
+            out.passwords += 1
+    except Failed as e:
+        out.failed.append(str(e))
+    try:
+        for value, (times, url) in keys(order[:MOST], get).items():
+            seen[value] = (random[value], max(times, seen[value][1] if value in seen else 0), url)
+        out.keys = len(order[:MOST])
+    except Failed as e:
+        out.failed.append(str(e))
+    out.found = sorted(((f, value, times, url) for value, (f, times, url) in seen.items()), key=lambda x: -x[2])
+    return out

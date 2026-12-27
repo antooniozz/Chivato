@@ -12,7 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from chivato import filtraciones, gui
+from chivato import filtraciones, gui, ia
 from chivato.rules import REVISAR, URGENTE
 from chivato.scanner import Area, Finding, Result
 from chivato.store import Store
@@ -113,11 +113,11 @@ class Window(unittest.TestCase):
             area = app._folder_area(rf"C:\Ana\carpeta {i}")
             app.areas.append(area)
             app.checks[area.key] = tk.BooleanVar(app, True)
-        for height in (768, 1080):
+        for height in (720, 768, 1080):  # 720 equivale a 1080 con la pantalla al 150 %
             with mock.patch.object(type(app), "winfo_screenheight", lambda _: height):
                 app.show_start()
                 app.update()
-                self.assertLessEqual(app.body.winfo_reqheight() + app.px(36), min(app.px(770), height - app.px(90)), height)
+                self.assertLessEqual(app.body.winfo_reqheight() + app.px(36), min(app.px(800), height - app.px(90)), height)
         self.assertIn("y 18 más", app.places.text.cget("text"))
         app.show_places()
         app.update()
@@ -230,6 +230,48 @@ class Window(unittest.TestCase):
             app._search_password()
             self.wait(lambda: idle(app.word))
             self.assertIn("Sin conexión", said(app.word))
+
+    def test_second_opinion(self):
+        app, asked, go = self.app, [], threading.Event()
+        everything = lambda w: [w, *(x for child in w.winfo_children() for x in everything(child))]
+        said = lambda: " ".join(w.get("1.0", "end") for w in everything(app.body) if w.winfo_class() == "Text")
+        buttons = lambda: {w.cget("text"): w for w in everything(app.body) if w.winfo_class() == "TButton"}
+        self.scan.result.findings = [finding("a.txt")]
+        self.scan.finish.set()
+        self.wait(lambda: app.scan is None)
+
+        def ask(findings, stop):
+            asked.append(len(findings))
+            go.wait(5)
+            return ia.Answer("Empieza por GitHub.", {findings[0].id: {"opinion": "arreglar", "motivo": "Parece real.", "solucion": "Anúlala."}})
+        with mock.patch.object(ia, "ask", ask), mock.patch.object(ia, "login") as login, mock.patch.object(ia, "state", lambda: self.state):
+            self.state = ia.MISSING
+            app.show_ai()
+            self.wait(lambda: "Falta instalar" in said())
+            self.state = ia.CLOSED
+            buttons()["Ya está"].invoke()
+            self.wait(lambda: "Falta entrar" in said())
+            login.assert_not_called()
+            buttons()["Iniciar sesión"].invoke()
+            login.assert_called_once()
+            self.state = ia.READY
+            buttons()["Ya he entrado"].invoke()
+            self.wait(lambda: "listo" in said())
+            self.assertEqual([], asked)  # nada se envía sin pulsar
+            buttons()["Analizar 1 aviso"].invoke()
+            app.show_start()  # sigue aunque se cambie de pantalla
+            app.show_ai()
+            self.assertIn("pensando", said())
+            go.set()
+            self.wait(lambda: "Empieza por GitHub." in said())
+            self.assertEqual([1], asked)
+            app.show_ai_text()
+            self.wait(lambda: "a.txt" in said())
+            self.assertIn("No las pidas", said())
+            app.show_results()
+            app.show_detail(app.findings[0])
+            self.assertIn("Parece real.", said())
+            self.assertEqual("urgente", app.findings[0].severity)  # la opinión no cambia nada
 
     def test_bait_needs_a_yes_and_a_real_pair(self):
         app, place = self.app, Path(self.app.store.folder) / "x" / "credentials.bak"

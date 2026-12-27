@@ -10,6 +10,7 @@ import sys
 import tempfile
 import time
 import tkinter as tk
+from dataclasses import replace
 from pathlib import Path
 from tkinter import ttk
 from xml.sax.saxutils import escape
@@ -118,7 +119,7 @@ def chosen(store: Store, areas: list[Area], running=_running) -> list[Area]:
             continue
         if a.key == "wsl":
             on = running()
-            a.paths = [p for p in a.paths if p.split("\\")[3].lower() in on]
+            a = replace(a, paths=[p for p in a.paths if p.split("\\")[3].lower() in on])  # sin tocar la zona original
             if not a.paths:
                 continue
         out.append(a)
