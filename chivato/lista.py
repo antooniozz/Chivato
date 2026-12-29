@@ -27,6 +27,7 @@ _VAGUE = re.compile(r"(?i)^(?:index|route|main|app|config|settings|page|__init__
 
 
 def _parts(path: str) -> list[str]:
+    """La ruta partida en carpetas."""
     return [p for p in re.split(r"[\\/]+", path) if p]
 
 
@@ -57,6 +58,8 @@ def describe(f: Finding) -> tuple[str, str]:
 
 
 class AlertList(tk.Frame):
+    """El lienzo con los acordeones, y lo que pasa al usar el ratón o el teclado."""
+
     def __init__(self, parent, theme: Theme, choose, copy, scrollbar):
         super().__init__(parent, bg=CARD)
         self.theme, self.choose, self.copy = theme, choose, copy
@@ -90,6 +93,7 @@ class AlertList(tk.Frame):
 
     # --- datos ------------------------------------------------------------
     def show(self, findings: list[Finding], new: set[str], opened: set[str]) -> None:
+        """Cambia los avisos. Si son los mismos no redibuja, para que no parpadee."""
         groups: dict[str, list[Finding]] = {}
         for f in findings:
             groups.setdefault(f.guide, []).append(f)
@@ -101,17 +105,21 @@ class AlertList(tk.Frame):
         self.draw()
 
     def _fresh(self, f: Finding) -> bool:
+        """¿Es nuevo, él o alguno de los otros sitios con la misma clave?"""
         return any(one.id in self.new for one in (f, *f.also))
 
     def rows(self) -> list[Finding]:
+        """Todos los avisos de la lista, estén abiertos o no."""
         return [f for _, items in self.groups for f in items]
 
     def toggle(self, guide: str) -> None:
+        """Abre o cierra un grupo."""
         self.opened ^= {guide}
         self.draw()
 
     # --- dibujo -----------------------------------------------------------
     def _cut(self, text: str, kind: str, width: int, middle: bool = False) -> str:
+        """Recorta un texto para que quepa, por el final o por el medio."""
         measure = self.fonts[kind].measure
         if measure(text) <= width:
             return text
@@ -123,6 +131,7 @@ class AlertList(tk.Frame):
         return text[:(low + 1) // 2] + "…" + text[len(text) - low // 2:] if middle else text[:low] + "…"
 
     def draw(self) -> None:
+        """Dibuja la lista entera y apunta qué hay en cada altura."""
         c, px, width = self.canvas, self.theme.px, self.canvas.winfo_width()
         if width < 2:
             return
@@ -175,16 +184,19 @@ class AlertList(tk.Frame):
         c.yview_moveto(top)
 
     def _resize(self, event) -> None:
+        """Redibuja solo si cambia el ancho."""
         if event.width != self.width:
             self.width = event.width
             self.draw()
 
     # --- ratón y teclado --------------------------------------------------
     def _at(self, y: int) -> int:
+        """Qué línea hay a esa altura, o -1 si ninguna."""
         y = self.canvas.canvasy(y)
         return next((i for i, (a, b, *_) in enumerate(self.lines) if a <= y < b), -1)
 
     def _focus(self, n: int, scroll: bool) -> None:
+        """Marca una línea y, si hace falta, mueve la lista para que se vea."""
         if n != self.current:
             self.canvas.itemconfigure(f"bg{self.current}", fill=CARD)
             self.canvas.itemconfigure(f"bg{n}", fill=HOVER)
@@ -199,11 +211,13 @@ class AlertList(tk.Frame):
                 self.canvas.yview_moveto((b - tall) / total)
 
     def _move(self, step: int) -> str:
+        """Sube o baja una línea con las flechas."""
         if self.lines:
             self._focus(max(0, min(len(self.lines) - 1, self.current + step)), True)
         return "break"
 
     def _press(self, n: int) -> None:
+        """Abre el aviso o, si es una cabecera, su grupo."""
         if 0 <= n < len(self.lines):
             _, _, guide, f = self.lines[n]
             if f:
@@ -213,6 +227,7 @@ class AlertList(tk.Frame):
                 self._focus(next(i for i, line in enumerate(self.lines) if line[2] == guide), False)
 
     def _click(self, event) -> None:
+        """Pulsar con el ratón."""
         self.canvas.focus_set()
         self._press(self._at(event.y))
 
@@ -224,6 +239,7 @@ class AlertList(tk.Frame):
         return [f] if f else dict(self.groups)[guide]
 
     def _menu(self, event) -> None:
+        """El menú del botón derecho, para copiar."""
         found = self._under(self._at(event.y))
         menu = tk.Menu(self, tearoff=0)
         menu.add_command(label="Copiar este aviso" if len(found) < 2 else f"Copiar estos {len(found)} avisos",

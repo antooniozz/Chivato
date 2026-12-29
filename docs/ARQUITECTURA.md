@@ -35,7 +35,8 @@ flowchart LR
 
 Chivato lee archivos que pueden venir de cualquiera, así que los trata como hostiles:
 
-- **Repositorios con trampa.** No usa órdenes de Git que ejecuten programas externos, y busca `git.exe` solo en el PATH, nunca en la carpeta actual.
+- **Repositorios con trampa.** No usa órdenes de Git que ejecuten programas externos.
+- **Programas falsos.** Windows busca antes en la carpeta actual, y ahí podría haber un `git.exe` con trampa. `externos.py` da siempre la ruta completa.
 - **ZIP que ocupan gigas al abrirlos.** Hay topes por archivo y en total, y no se descomprime nada en el disco.
 - **Archivos dañados.** Se apuntan como «sin mirar» y la búsqueda sigue.
 - **Nombres de archivo que dan órdenes a la IA.** Claude se abre sin herramientas y en una carpeta vacía, y su respuesta solo se enseña.

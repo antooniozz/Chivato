@@ -52,16 +52,19 @@ class CannotFix(Exception):
 
 @dataclass(frozen=True)
 class Fix:
+    """Un botón para arreglar un aviso, con la pregunta que se hace antes."""
     key: str  # delete | blank | profile | cookies
     label: str
     question: str
 
 
 def _plain(path: str) -> bool:
+    """¿Es un archivo normal? Un enlace podría llevar a otro sitio."""
     return os.path.isfile(path) and not os.path.islink(path)
 
 
 def fixes(f: Finding) -> list[Fix]:
+    """Qué arreglos se ofrecen para un aviso. Si no es seguro tocarlo, ninguno."""
     out = []
     name = os.path.basename(f.shown or f.path)
     if f.guide in ("browser_session", "browser_profile") and f.path.startswith("\\\\"):
@@ -99,6 +102,7 @@ def fixes(f: Finding) -> list[Fix]:
 
 # --- comprobaciones -----------------------------------------------------------
 def _still_true(f: Finding) -> bool:
+    """Vuelve a mirar el archivo: puede haber cambiado desde la búsqueda."""
     if f.rule == "debug_link":
         return True
     label = papelera.original(f.path) if papelera.inside(f.path) else f.path
@@ -109,11 +113,13 @@ def _still_true(f: Finding) -> bool:
 
 
 def _check(f: Finding, key: str) -> None:
+    """Impide aplicar un arreglo que ya no se ofrecería."""
     if key not in {x.key for x in fixes(f)}:
         raise CannotFix("El archivo ha cambiado o ya no está. Vuelve a buscar para ver cómo está ahora.")
 
 
 def _remove(path: str) -> None:
+    """Borra un archivo normal, aunque esté marcado como de solo lectura."""
     if not _plain(path):
         raise CannotFix("No es un archivo normal, así que no lo toco.")
     try:
@@ -128,6 +134,7 @@ def _remove(path: str) -> None:
 
 # --- arreglos -----------------------------------------------------------------
 def delete(f: Finding, bins: list[str] | None = None) -> str:
+    """Borra el archivo del aviso y las copias suyas que haya en la papelera."""
     _check(f, "delete")
     if f.guide == "log":
         files = list(dict.fromkeys(file for file, *_ in secrets(f)))
@@ -207,6 +214,7 @@ CLOSE = "El navegador está abierto. Ciérralo del todo (también junto al reloj
 
 
 def _profiles(f: Finding) -> list[str]:
+    """Las carpetas de los perfiles del aviso. Comprueba que cada una está donde debe antes de tocar nada."""
     root = os.path.abspath(f.path)
     out = [os.path.abspath(os.path.join(root, n)) for n in f.names]
     if not out or any(os.path.dirname(p) != root or not os.path.isdir(p) or os.path.islink(p) or os.path.isjunction(p) for p in out):
@@ -215,6 +223,7 @@ def _profiles(f: Finding) -> list[str]:
 
 
 def cookies(f: Finding) -> str:
+    """Cierra las sesiones de un navegador borrando sus cookies. Marcadores y contraseñas se quedan."""
     _check(f, "cookies")
     if _in_use(f.path):
         raise CannotFix(CLOSE)
@@ -235,6 +244,7 @@ def cookies(f: Finding) -> str:
 
 
 def _to_bin(path: str) -> None:
+    """Manda una carpeta a la papelera con la misma función que usa el Explorador."""
     import ctypes
     from ctypes import wintypes
 
@@ -249,6 +259,7 @@ def _to_bin(path: str) -> None:
 
 
 def profile(f: Finding, to_bin=_to_bin) -> str:
+    """Manda a la papelera un perfil de navegador olvidado."""
     _check(f, "profile")
     if sys.platform != "win32":
         raise CannotFix("Esto solo funciona en Windows.")
@@ -266,6 +277,7 @@ def profile(f: Finding, to_bin=_to_bin) -> str:
 
 
 def apply(f: Finding, key: str) -> str:
+    """Hace el arreglo elegido y devuelve la frase que se enseña. Los fallos salen como `CannotFix`."""
     try:
         return {"delete": delete, "blank": blank, "cookies": cookies, "profile": profile}[key](f)
     except FileNotFoundError:

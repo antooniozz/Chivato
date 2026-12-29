@@ -53,6 +53,7 @@ def state(bait: dict) -> str:
 
 
 def is_bait(bait: dict | None, path: str) -> bool:
+    """¿Es este archivo el cebo, sin que nadie lo haya tocado? Entonces no cuenta como aviso."""
     return bool(bait) and path.lower() == bait["path"].lower() and state(bait) == "ok"
 
 

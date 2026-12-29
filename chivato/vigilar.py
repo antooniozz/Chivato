@@ -15,6 +15,7 @@ from pathlib import Path
 from tkinter import ttk
 from xml.sax.saxutils import escape
 
+from .externos import system
 from .rules import EN_SU_SITIO, URGENTE
 from .scanner import Area, Finding, Scanner, default_areas
 from .store import Store
@@ -37,16 +38,18 @@ _XML = """<?xml version="1.0" encoding="UTF-16"?>
 
 # --- activar y quitar ---------------------------------------------------------
 def _schtasks(*args: str) -> bytes:
-    exe = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "schtasks.exe")
-    return subprocess.run([exe, *args], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, timeout=30, check=True,
+    """Usa el Programador de tareas de Windows."""
+    return subprocess.run([system("schtasks.exe"), *args], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, timeout=30, check=True,
                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
 
 
 def _xml() -> str:
+    """La tarea, con las rutas de este PC."""
     return _XML.format(python=escape(str(Path(sys.executable).with_name("pythonw.exe"))), arguments=escape(f'-I "{SCRIPT}"'))
 
 
 def active(task: str = TASK) -> bool:
+    """¿Está la tarea puesta y encendida?"""
     if sys.platform != "win32":
         return False
     try:
@@ -58,6 +61,7 @@ def active(task: str = TASK) -> bool:
 
 
 def install(task: str = TASK) -> None:
+    """Añade la tarea a Windows, o la pone al día si ya estaba."""
     handle, name = tempfile.mkstemp(suffix=".xml")
     try:
         with open(handle, "wb") as out:
@@ -68,6 +72,7 @@ def install(task: str = TASK) -> None:
 
 
 def remove(task: str = TASK) -> None:
+    """Quita la tarea."""
     _schtasks("/delete", "/tn", task, "/f")
 
 
@@ -80,6 +85,7 @@ class Turn:
         self.file = open(folder / "en_uso.lock", "ab")
 
     def take(self, seconds: float = 0, step: float = .2) -> bool:
+        """Pide el turno y espera como mucho esos segundos. Dice si lo ha conseguido."""
         if sys.platform != "win32":
             return True
         import msvcrt
@@ -95,6 +101,7 @@ class Turn:
                 time.sleep(step)
 
     def close(self) -> None:
+        """Suelta el turno."""
         self.file.close()
 
 
@@ -102,7 +109,7 @@ class Turn:
 def _running() -> set[str]:
     """Los Ubuntu que ya están encendidos: mirar en uno apagado lo arrancaría y gastaría memoria."""
     try:
-        out = subprocess.run(["wsl.exe", "-l", "--running", "-q"], capture_output=True, timeout=15, env={**os.environ, "WSL_UTF8": "1"},
+        out = subprocess.run([system("wsl.exe"), "-l", "--running", "-q"], capture_output=True, timeout=15, env={**os.environ, "WSL_UTF8": "1"},
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
     except (OSError, subprocess.SubprocessError):
         return set()
@@ -193,10 +200,12 @@ class Notice(tk.Tk):
         self._place()
 
     def _open(self) -> None:
+        """Cierra el aviso y abre la ventana con los resultados."""
         self.open_app = True
         self.destroy()
 
     def _place(self) -> None:
+        """Lo pone abajo a la derecha, por encima de lo demás pero sin robar el teclado."""
         width, height, gap = self.winfo_reqwidth(), self.winfo_reqheight(), self.theme.px(14)
         right, bottom = self.winfo_screenwidth(), self.winfo_screenheight()
         if sys.platform == "win32":
@@ -220,6 +229,7 @@ class Notice(tk.Tk):
 
 
 def main() -> None:
+    """La revisión completa: busca, espera a no molestar y avisa."""
     found = review()
     if not found:
         return

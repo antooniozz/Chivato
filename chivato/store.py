@@ -14,10 +14,13 @@ from .scanner import Finding, Result, version
 
 
 def data_dir() -> Path:
+    """La carpeta de la memoria. Las pruebas usan otra con CHIVATO_HOME."""
     return Path(os.environ.get("CHIVATO_HOME") or Path.home() / ".chivato")
 
 
 class Store:
+    """Lo que Chivato recuerda entre una vez y otra: avisos, descartados y sitios marcados. Ninguna clave."""
+
     def __init__(self, folder: Path | None = None):
         self.folder = folder or data_dir()
         self.file = self.folder / "memoria.json"
@@ -44,9 +47,11 @@ class Store:
 
     @property
     def bad_list(self) -> str:
+        """Dónde está la lista de paquetes maliciosos."""
         return str(self.folder / paquetes.FILE)
 
     def save(self) -> None:
+        """Escribe primero en otro archivo: si se corta la luz a medias, la memoria anterior sigue entera."""
         self.folder.mkdir(parents=True, exist_ok=True)
         tmp = self.file.with_suffix(".tmp")
         tmp.write_text(json.dumps(self.data, ensure_ascii=False, indent=1), "utf-8")
@@ -54,6 +59,7 @@ class Store:
 
     @property
     def last(self) -> dict | None:
+        """Los datos de la última búsqueda, o nada si es la primera vez."""
         return self.data["last"]
 
     def findings(self) -> list[Finding]:
@@ -65,6 +71,7 @@ class Store:
         return repetidas.unite(self.findings())
 
     def _known(self) -> list[Finding]:
+        """Los avisos guardados, con los números que dicen cuáles comparten clave."""
         out = [Finding(**d) for d in self.data["known"]]
         for f in out:
             f.marks = frozenset(self.data["same"].get(f.id, ()))
@@ -81,6 +88,7 @@ class Store:
         return said if said and said["count"] == f.count else None
 
     def add_opinions(self, summary: str, opinions: dict[str, dict], findings: list[Finding]) -> None:
+        """Guarda lo que ha dicho Claude, junto a cuántas claves había: si cambian, la opinión ya no vale."""
         count = {f.id: f.count for f in findings}
         ai = self.data["ai"]
         self.data["ai"] = {"when": datetime.now().isoformat(timespec="seconds"), "summary": summary,
@@ -94,17 +102,20 @@ class Store:
         self.save()
 
     def is_ignored(self, f: Finding) -> bool:
+        """¿Lo ha descartado la persona, o es su clave cebo?"""
         if cebo.is_bait(self.data["bait"], f.path):
             return True
         # Si en el mismo archivo aparecen más claves que cuando se descartó, vuelve a avisar.
         return f.count <= self.data["ignored"].get(f.id, 0)
 
     def ignore(self, f: Finding) -> None:
+        """«Está bien, no avisar»: descarta el aviso y los demás sitios de la misma clave."""
         for one in (f, *f.also):
             self.data["ignored"][one.id] = one.count
         self.save()
 
     def restore_ignored(self) -> None:
+        """Vuelve a enseñar todo lo descartado."""
         self.data["ignored"] = {}
         self.save()
 
@@ -159,6 +170,7 @@ class Store:
 
 
 def counts(findings: list[Finding]) -> dict[str, int]:
+    """Cuántos avisos hay de cada gravedad."""
     out = {URGENTE: 0, REVISAR: 0, EN_SU_SITIO: 0}
     for f in findings:
         out[f.severity] += 1
@@ -166,6 +178,7 @@ def counts(findings: list[Finding]) -> dict[str, int]:
 
 
 def ago(iso: str, now: datetime | None = None) -> str:
+    """Hace cuánto fue, dicho como lo diría una persona."""
     seconds = ((now or datetime.now()) - datetime.fromisoformat(iso)).total_seconds()
     if seconds < 90:
         return "hace un momento"

@@ -32,6 +32,7 @@ def mask(value: str) -> str:
 
 
 def _short(name: str) -> str:
+    """Acorta un nombre largo por el medio, para que se vea el final."""
     return name if len(name) <= 30 else name[:14] + "…" + name[-8:]
 
 

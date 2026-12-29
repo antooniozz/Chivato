@@ -32,6 +32,7 @@ LOCKS = {"package-lock.json", "npm-shrinkwrap.json", ".package-lock.json", "yarn
 
 # --- qué hay instalado --------------------------------------------------------
 def is_lock(name: str) -> bool:
+    """¿Es un archivo con los paquetes que pide un proyecto? El nombre, en minúsculas."""
     return name in LOCKS or name.startswith("requirements") and name.endswith(".txt")
 
 
@@ -42,10 +43,12 @@ def is_store(name: str, parent: str) -> bool:
 
 
 def _npm_name(key: str) -> str:
+    """El nombre del paquete a partir de su carpeta."""
     return key.rpartition("node_modules/")[2]
 
 
 def _npm_lock(data: dict) -> set:
+    """Los paquetes de un `package-lock.json`, en su formato nuevo o antiguo."""
     out = set()
     for key, info in (data.get("packages") or {}).items():
         if "node_modules/" in key and not info.get("link") and not str(info.get("resolved", "")).startswith(("file:", "git")):
@@ -65,6 +68,7 @@ def _npm_lock(data: dict) -> set:
 
 
 def _yarn(text: str) -> set:
+    """Los paquetes de un `yarn.lock`, que tiene su propio formato."""
     out, name = set(), ""
     for line in text.splitlines():
         if line and not line[0].isspace() and line.endswith(":") and "@workspace:" not in line:
@@ -106,6 +110,7 @@ def read_lock(path: str) -> set[tuple[str, str, str]]:
 
 
 def _node_modules(folder: str, depth: int = 0) -> set:
+    """Los paquetes de npm que están instalados en una carpeta."""
     lock = os.path.join(folder, ".package-lock.json")
     if os.path.isfile(lock):
         return read_lock(lock)
@@ -134,11 +139,13 @@ def _node_modules(folder: str, depth: int = 0) -> set:
 
 
 def _site_packages(folder: str) -> set:
+    """Los paquetes de Python instalados en una carpeta."""
     found = (re.match(r"(.+?)-(\d[^-]*)(?:-py[\d.]+)?\.(?:dist|egg)-info$", n) for n in os.listdir(folder))
     return {("PyPI", m[1], m[2]) for m in found if m}
 
 
 def _extensions(folder: str) -> set:
+    """Las extensiones de un editor."""
     # Cada editor tiene su tienda, y el mismo nombre puede ser de otra persona en la otra.
     shop = "vscode" if os.path.basename(os.path.dirname(folder)).lower().startswith(".vscode") else "openvsx"
     try:
@@ -171,6 +178,7 @@ def read_store(folder: str) -> list[tuple[str, set]]:
 
 
 def _environment(folder: str) -> list[tuple[str, set]]:
+    """Los paquetes de un entorno virtual de Python."""
     places = [Path(folder, "Lib", "site-packages"), *Path(folder, "lib").glob("python3*/site-packages")]
     return [(str(p), _site_packages(str(p))) for p in places if p.is_dir()]
 
@@ -188,6 +196,7 @@ def global_stores() -> list[str]:
 
 # --- comparar con la lista ----------------------------------------------------
 def _key(version: str) -> tuple:
+    """Convierte una versión en algo que se puede ordenar: 1.10 va después de 1.9, y 2.0-beta antes de 2.0."""
     main, _, pre = version.lstrip("vV").partition("+")[0].partition("-")
     numbers = [int(n) for n in re.findall(r"\d+", main)][:6]
     while numbers and not numbers[-1]:
@@ -210,10 +219,12 @@ def _hit(version: str, versions: list, ranges: list) -> str:
 
 
 def clean_name(origin: str, name: str) -> str:
+    """El nombre tal como está en la lista. Python, por ejemplo, no distingue entre guiones y puntos."""
     return re.sub(r"[-_.]+", "-", name).lower() if origin == "PyPI" else name if origin == "npm" else name.lower()
 
 
 def _open(file: str):
+    """Abre la lista solo para leer."""
     import sqlite3
     return closing(sqlite3.connect(Path(file).resolve().as_uri() + "?mode=ro", uri=True))
 
@@ -247,6 +258,7 @@ def info(folder) -> tuple[date, int] | None:
 
 # --- descargar ----------------------------------------------------------------
 def _fetch(url: str, file: Path, tell=lambda part: None) -> None:
+    """Descarga un archivo, con un tope de tamaño y sin seguir redirecciones."""
     import ssl
     import urllib.request
 
@@ -269,6 +281,7 @@ def _fetch(url: str, file: Path, tell=lambda part: None) -> None:
 
 
 def _records(file: Path, origin: str, tell=lambda part: None):
+    """Las denuncias del ZIP de OSV, ya convertidas en filas de la lista."""
     import zipfile
     with zipfile.ZipFile(file) as z:
         members = [m for m in z.infolist() if m.filename.startswith("MAL-") and m.file_size < _MAX_RECORD]
@@ -297,6 +310,7 @@ def _records(file: Path, origin: str, tell=lambda part: None):
 
 
 def _shops(microsoft: str, removed: str, open_vsx: str):
+    """Las extensiones denunciadas o retiradas de cada tienda, como filas de la lista."""
     every = json.dumps([["0", "", ""]])
     for shop, text in (("vscode", microsoft), ("openvsx", open_vsx)):
         for name in json.loads(text)["malicious"]:
@@ -351,6 +365,7 @@ def build(folder: Path, tell=lambda text: None, fetch=None) -> None:
 
 
 def clean(folder: Path) -> None:
+    """Borra lo que haya dejado a medias una descarga."""
     for name in ("descarga.tmp", "lista.tmp"):
         try:
             (folder / name).unlink(missing_ok=True)
@@ -359,6 +374,7 @@ def clean(folder: Path) -> None:
 
 
 def _work(folder: str, out) -> None:
+    """Lo que ejecuta el proceso de descarga."""
     from .scanner import _low_priority
     _low_priority()
     try:
@@ -391,6 +407,7 @@ class Download:
             return "" if alive else "error"
 
     def cancel(self) -> None:
+        """Corta la descarga y borra lo que llevaba."""
         self.process.terminate()
         self.process.join(3)
         clean(self.folder)

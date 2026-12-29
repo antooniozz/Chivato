@@ -19,11 +19,14 @@ IMG = Path(__file__).with_name("img")
 
 
 def _mix(a: str, b: str, t: float) -> str:
+    """Un color entre otros dos: con 0 sale el primero y con 1, el segundo."""
     pair = [(int(a[i:i + 2], 16), int(b[i:i + 2], 16)) for i in (1, 3, 5)]
     return "#" + "".join(f"{round(x + (y - x) * t):02x}" for x, y in pair)
 
 
 class Theme:
+    """Los estilos y las imágenes de la ventana, al tamaño que pide la pantalla."""
+
     def __init__(self, root: tk.Tk):
         self.root = root
         self.scale = root.winfo_fpixels("1i") / 96
@@ -37,6 +40,7 @@ class Theme:
         self._styles()
 
     def px(self, n: float) -> int:
+        """Pasa una medida normal a los píxeles de esta pantalla."""
         return round(n * self.scale)
 
     def _rounded(self, name: str, fill: str, back: str, radius: int, border: str | None = None, width: int = 1,
@@ -78,6 +82,7 @@ class Theme:
         return img
 
     def _box(self, s: ttk.Style, name: str, radius: int, normal, *states, width: int = 0) -> None:
+        """Registra un fondo redondeado, con sus variantes, para usarlo en un estilo."""
         # width y height: tamaño mínimo real, que si no sería el de la imagen entera.
         s.element_create(name, "image", normal, *states, border=radius + 1, padding=0,
                          width=width or 2 * radius + 4, height=2 * radius + 1, sticky="nsew")
@@ -85,6 +90,7 @@ class Theme:
     def _button(self, s: ttk.Style, style: str, back: str, fill: str, hover: str, text: str, border: str | None = None,
                 size: int = 10, bold: bool = False, pad: tuple[int, int] = (14, 8), radius: int = 10,
                 disabled: str = "#a9bfbb", width: int = 1) -> None:
+        """Crea un estilo de botón con sus cuatro estados: normal, encima, elegido y apagado."""
         r, mk = self.px(radius), self._rounded
         self._box(s, style + ".bg", r, mk(style, fill, back, r, border, width),
                   ("disabled", mk(style + "d", disabled, back, r)),
@@ -98,6 +104,7 @@ class Theme:
               foreground=[("disabled", "#ffffff")])
 
     def _styles(self) -> None:
+        """Define todos los estilos de la ventana."""
         s = ttk.Style(self.root)
         s.theme_use("clam")
         px, mk = self.px, self._rounded

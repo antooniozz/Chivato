@@ -8,6 +8,7 @@ from .scanner import Finding
 
 @dataclass(frozen=True)
 class Step:
+    """Un paso del plan, con sus enlaces si los tiene."""
     key: str
     title: str
     text: str

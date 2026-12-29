@@ -38,6 +38,7 @@ def command() -> str:
 
 
 def supported() -> bool:
+    """¿Es este Git lo bastante nuevo para tener controles en la configuración del usuario?"""
     if not historial.find_git():
         return False
     try:
@@ -47,6 +48,7 @@ def supported() -> bool:
 
 
 def active() -> bool:
+    """¿Está activado, y apunta a esta copia de Chivato?"""
     if not historial.find_git():
         return False
     try:
@@ -56,16 +58,19 @@ def active() -> bool:
 
 
 def install() -> None:
+    """Lo activa para todos los proyectos de este usuario."""
     _git("config", "--global", "--replace-all", NAME + ".command", command())
     _git("config", "--global", "--replace-all", NAME + ".event", "pre-commit")
 
 
 def remove() -> None:
+    """Lo quita de la configuración de Git."""
     _git("config", "--global", "--remove-section", NAME)
 
 
 # --- revisar un guardado ------------------------------------------------------
 def _blobs(oids: list[str]) -> dict[str, bytes]:
+    """El contenido de varios archivos guardados en Git, pedido de una vez."""
     raw = _git("cat-file", "--batch", f"--filter=blob:limit={historial.MAX_BLOB}", data="\n".join(oids).encode() + b"\n")
     out, at = {}, 0
     while at < len(raw):
@@ -119,6 +124,7 @@ def staged() -> list[tuple[str, int, str]]:
 
 
 def message(found: list[tuple[str, int, str]]) -> str:
+    """Lo que se lee en la terminal cuando se para un guardado. Dice dónde está la clave, no cuál es."""
     rows = [f"  {name}{f', línea {line}' if line else ''}: {what}" for name, line, what in found[:15]]
     if len(found) > 15:
         rows.append(f"  y {len(found) - 15} más")
@@ -130,6 +136,7 @@ def message(found: list[tuple[str, int, str]]) -> str:
 
 
 def main() -> int:
+    """Devuelve 1 para parar el guardado y 0 para dejarlo pasar."""
     if not sys.stderr.isatty():
         sys.stderr.reconfigure(encoding="utf-8")
     try:

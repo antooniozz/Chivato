@@ -12,6 +12,8 @@ import threading
 from functools import lru_cache
 from pathlib import Path
 
+from .externos import in_path, system
+
 MAX_BLOB = 2 * 1024 * 1024
 MAX_REFS = 12
 _OPTIONS = ("-c", "safe.directory=*", "-c", "core.fsmonitor=false", "-c", "log.showSignature=false", "--no-pager")
@@ -20,13 +22,8 @@ _ENV = {"GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCK
 
 @lru_cache(1)
 def find_git() -> str | None:
-    """Solo en el PATH: Windows también miraría en la carpeta actual, donde podría haber un git.exe falso."""
-    name = "git.exe" if os.name == "nt" else "git"
-    for folder in os.environ.get("PATH", "").split(os.pathsep):
-        file = os.path.join(folder.strip('"'), name)
-        if os.path.isabs(file) and os.path.isfile(file):
-            return file
-    return None
+    """El Git instalado en el PC, o nada si no hay."""
+    return in_path("git.exe" if os.name == "nt" else "git")
 
 
 def git_dirs(folder: str) -> list[str]:
@@ -42,33 +39,38 @@ _WSL = re.compile(r"(?i)^\\\\wsl(?:\.localhost|\$)\\([^\\]+)(\\.*)$")
 
 @lru_cache(16)
 def _linux_git(distro: str) -> bool:
+    """¿Hay Git dentro de ese Linux?"""
     try:
-        return not subprocess.run(["wsl.exe", "-d", distro, "--exec", "git", "--version"], stdout=subprocess.DEVNULL,
+        return not subprocess.run([system("wsl.exe"), "-d", distro, "--exec", "git", "--version"], stdout=subprocess.DEVNULL,
                                   stdin=subprocess.DEVNULL, timeout=15, **_options()).returncode
     except (OSError, subprocess.SubprocessError):
         return False
 
 
 def available(folder: str) -> bool:
+    """¿Se puede leer el historial de esa carpeta?"""
     m = _WSL.match(folder)
     return bool(find_git() or m and _linux_git(m[1]))
 
 
 def _command(git_dir: str, *args: str) -> list[str]:
+    """La orden completa, con el Git de Windows o con el de Linux según dónde esté el proyecto."""
     m = _WSL.match(git_dir)
     if m and _linux_git(m[1]):  # con el Git de Ubuntu es unas 50 veces más rápido que leyendo sus archivos desde Windows
         path = m[2].replace("\\", "/")
-        return ["wsl.exe", "-d", m[1], "--exec", "env", *(f"{k}={v}" for k, v in _ENV.items()), "nice", "-n", "19",
+        return [system("wsl.exe"), "-d", m[1], "--exec", "env", *(f"{k}={v}" for k, v in _ENV.items()), "nice", "-n", "19",
                 "git", *_OPTIONS, f"--git-dir={path}", *args]
     return [find_git(), *_OPTIONS, f"--git-dir={git_dir}", *args]
 
 
 def _options() -> dict:
+    """El entorno para abrir Git, sin variables que puedan cambiar lo que hace."""
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
     return {"env": {**env, **_ENV}, "stderr": subprocess.DEVNULL, "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
 
 
 def _feed(process: subprocess.Popen, oids: list[str]) -> None:
+    """Le pasa a Git la lista de versiones desde otro hilo. En el mismo, los dos se quedarían esperando."""
     def write() -> None:
         try:
             with process.stdin as pipe:
@@ -94,6 +96,7 @@ def versions(git_dir: str) -> dict[str, str]:
 
 
 def sizes(git_dir: str, oids: list[str]) -> dict[str, int]:
+    """Cuánto ocupa cada versión, para saltarse las enormes sin leerlas."""
     process = subprocess.Popen(_command(git_dir, "cat-file", "--batch-check"), stdin=subprocess.PIPE, stdout=subprocess.PIPE, **_options())
     _feed(process, oids)
     out = {}

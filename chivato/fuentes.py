@@ -10,6 +10,7 @@ ENV = "Variable de entorno: "
 
 
 def extension(path: str) -> str:
+    """La terminación del archivo, en minúsculas."""
     return os.path.splitext(path)[1].lower()
 
 
@@ -58,4 +59,5 @@ WITH_VALUE = {r.id for r in rules.RULES} - {"private_key"} | {"generic", "supaba
 
 
 def has_value(f: Finding) -> bool:
+    """¿Hay una clave que se pueda volver a leer? Un puerto abierto, por ejemplo, no la tiene."""
     return f.rule in WITH_VALUE and (f.path.startswith(ENV) or os.path.isabs(f.path))

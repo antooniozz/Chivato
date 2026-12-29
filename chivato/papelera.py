@@ -33,6 +33,7 @@ def folders() -> list[str]:
 
 
 def inside(path: str) -> bool:
+    """¿Está esta ruta dentro de la papelera?"""
     return f"\\{BIN}\\" in path.replace("/", "\\").lower()
 
 
@@ -45,6 +46,7 @@ def _item(path: str) -> tuple[str, str]:
 
 @lru_cache(4096)
 def _info(item: str) -> str:
+    """La ruta que tenía un elemento antes de borrarlo, leída de su archivo `$I...`."""
     folder, name = os.path.split(item)
     if not name.upper().startswith("$R"):
         return ""
@@ -66,6 +68,7 @@ def original(path: str) -> str:
 
 
 def _writable_first(function, path, _error) -> None:
+    """Quita la marca de solo lectura y repite el borrado que había fallado."""
     os.chmod(path, stat.S_IWRITE)
     function(path)
 

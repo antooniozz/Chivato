@@ -22,6 +22,7 @@ from hashlib import blake2b
 from pathlib import Path
 
 from . import contenido, historial, paquetes, papelera, rules
+from .externos import system
 from .rules import CODE, CONFIG, EN_SU_SITIO, PROSE, REVISAR, URGENTE
 
 MAX_BYTES = 5 * 1024 * 1024
@@ -80,6 +81,7 @@ CLOUD_ONLY = 0x1000 | 0x40000 | 0x400000  # archivos que habría que descargar p
 
 @dataclass
 class Finding:
+    """Un aviso: dónde está, qué es y qué gravedad tiene. Nunca lleva la clave dentro."""
     path: str
     rule: str
     guide: str
@@ -98,9 +100,11 @@ class Finding:
 
     @property
     def id(self) -> str:
+        """Lo que distingue a un aviso de otro entre búsquedas: el sitio y el tipo."""
         return f"{self.path.lower()}|{self.rule}"
 
     def to_dict(self) -> dict:
+        """Para guardarlo en la memoria."""
         return asdict(self)
 
 
@@ -116,6 +120,7 @@ class Area:
 
 @dataclass
 class Result:
+    """Todo lo que deja una búsqueda: avisos, cuánto se ha mirado y qué se ha quedado sin mirar."""
     findings: list[Finding] = field(default_factory=list)
     areas: list[str] = field(default_factory=list)
     failed_areas: list[str] = field(default_factory=list)
@@ -134,6 +139,7 @@ class Result:
 
 @dataclass
 class Task:
+    """Un trozo de trabajo para un proceso de búsqueda."""
     kind: str  # folder | files | env | programs | git | packages
     area: str
     folder: str = ""
@@ -172,11 +178,13 @@ def version() -> str:
 
 
 def fingerprint(path: str, size: int, mtime: int) -> int:
+    """Huella de un archivo limpio. Si cambia el archivo o cambian los filtros, cambia la huella y se vuelve a leer."""
     key = f"{path}|{size}|{mtime}|{version()}".encode("utf-8", "surrogatepass")
     return int.from_bytes(blake2b(key, digest_size=8).digest(), "little")
 
 
 def load_clean(file: str | None) -> set[int]:
+    """Las huellas de lo que estaba limpio la vez anterior. Si el archivo está dañado, se empieza de cero."""
     data = array("Q")
     if file:
         try:
@@ -187,6 +195,7 @@ def load_clean(file: str | None) -> set[int]:
 
 
 def save_clean(file: str, clean: set[int]) -> None:
+    """Escribe primero en otro archivo: si se corta la luz a medias, el anterior sigue entero."""
     tmp = Path(file).with_suffix(".tmp")
     tmp.parent.mkdir(parents=True, exist_ok=True)
     tmp.write_bytes(array("Q", clean).tobytes())
@@ -203,6 +212,7 @@ def readable(name: str) -> bool:
 
 # --- análisis de un archivo ---------------------------------------------------
 def is_history(path: str) -> bool:
+    """¿Es el historial o la transcripción de una terminal?"""
     folder, name = os.path.split(path)
     return name.lower() in HISTORY_NAMES or os.path.basename(folder).lower() == "psreadline" or name.lower().startswith(
         "powershell_transcript.")
@@ -212,10 +222,12 @@ _salt = os.urandom(16)  # distinto en cada búsqueda y nunca se guarda
 
 
 def _seal(value: str) -> int:
+    """El sello de una clave en esta búsqueda: sirve para ver si dos son iguales, no para averiguarla."""
     return int.from_bytes(blake2b(value.encode("utf-8", "surrogatepass"), digest_size=8, key=_salt).digest(), "little")
 
 
 def _decode(data: bytes) -> str | None:
+    """Los bytes de un archivo como texto, o nada si es binario."""
     if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
         return data.decode("utf-16", "replace")
     if b"\0" in data[:4096]:
@@ -357,6 +369,7 @@ def _file_findings(path: str, area: str) -> list[Finding]:
 
 
 def _apply_location(f: Finding) -> Finding:
+    """Ajusta la gravedad según la carpeta: no es lo mismo la nube que los registros de un juego."""
     if CLOUD_DIR.search(f.path):
         f.severity = URGENTE
         f.note = "Está en una carpeta que se sincroniza con la nube, así que hay copias fuera de este PC."
@@ -379,6 +392,7 @@ def _apply_location(f: Finding) -> Finding:
 
 
 def _in_trash(f: Finding, path: str, before: str) -> Finding:
+    """Convierte el aviso en uno de la papelera, con la ruta que tenía el archivo antes de borrarlo."""
     f.path, f.guide = path, "trash"
     if before != path:
         f.shown = before
@@ -387,6 +401,7 @@ def _in_trash(f: Finding, path: str, before: str) -> Finding:
 
 
 def _settings(text: str, path: str, area: str) -> list[Finding]:
+    """Ajustes peligrosos y arranques automáticos que haya en un archivo de configuración."""
     from . import huecos
     return huecos.settings(area, path, text) + huecos.autorun(area, path, text)
 
@@ -399,6 +414,7 @@ class Worker:
         self.skip, self.clean, self.bad_list = skip, clean, bad_list
 
     def do(self, task: Task) -> Batch:
+        """Hace un trozo de trabajo. Lo que falla se apunta como «sin mirar» y no detiene a los demás."""
         out = Batch(task)
         try:
             if task.kind == "folder":
@@ -419,6 +435,7 @@ class Worker:
         return out
 
     def _folder(self, task: Task, out: Batch) -> None:
+        """Mira una carpeta: reparte sus subcarpetas y sus archivos en trabajos nuevos."""
         folder = task.folder
         try:
             with os.scandir(folder) as it:
@@ -483,6 +500,7 @@ class Worker:
         self._files(groups[0], task, out)
 
     def _files(self, files: list, task: Task, out: Batch) -> None:
+        """Mira un grupo de archivos, uno a uno."""
         for path, info in files:
             out.files += 1
             try:
@@ -491,6 +509,7 @@ class Worker:
                 out.unreadable.append(path.lower())
 
     def _file(self, path: str, info: tuple | None, area: str, out: Batch) -> None:
+        """Mira un archivo: primero por su nombre y luego, si se puede leer, por su contenido."""
         trash = papelera.inside(path)
         label = papelera.original(path) if trash else path  # en la papelera los archivos pierden el nombre
         place = (lambda f: _in_trash(f, path, label)) if trash else _apply_location
@@ -533,6 +552,7 @@ class Worker:
 
     @staticmethod
     def _container(path: str, label: str, ext: str, area: str) -> list[Finding]:
+        """Mira dentro de un comprimido o un documento. Sale un solo aviso por tipo de clave."""
         found: dict[str, Finding] = {}
         where: dict[str, list[str]] = {}
         for name, text in contenido.texts(path, ext, readable, _decode):
@@ -594,6 +614,7 @@ class Worker:
 
     @staticmethod
     def _version(text: str, path: str, area: str, hits: dict) -> list[Finding]:
+        """Mira una versión antigua de un archivo guardada en Git."""
         test = bool(TEST_FILE.search(path))
         keep = []
         for f in scan_text(text, path, area, lambda rule, value, line, name: hits.setdefault(rule, set()).add(value)):
@@ -607,6 +628,7 @@ class Worker:
         return keep
 
     def _packages(self, task: Task, out: Batch) -> None:
+        """Compara los paquetes de un proyecto o de un almacén con la lista de maliciosos."""
         places = []
         for lock in task.files:
             try:
@@ -634,6 +656,7 @@ class Worker:
 
     @staticmethod
     def _environment(task: Task, out: Batch) -> None:
+        """Mira las variables de entorno del usuario."""
         for name, value in user_environment().items():
             text, path = f"{name}={value}", f"Variable de entorno: {name}"
             for f in scan_text(text, path, task.area) + _settings(text, path, task.area):
@@ -642,6 +665,7 @@ class Worker:
 
 
 def _loop(worker: Worker, tasks, out, alive=lambda: True) -> None:
+    """Va cogiendo trabajos de la cola hasta que se acaban o se cierra la ventana."""
     while True:
         try:
             task = tasks.get(timeout=2)
@@ -673,6 +697,7 @@ def _low_priority() -> None:
 
 
 def _process(tasks, out, skip: set[str], clean_file: str | None, bad_list: str | None, salt: bytes) -> None:
+    """Lo que ejecuta cada proceso de búsqueda: varios hilos que comparten la misma cola."""
     global _salt
     _salt = salt  # el mismo en todos los procesos: si no, no se verían las repetidas
     _low_priority()
@@ -698,6 +723,7 @@ class Scanner:
         self._logs: dict[str, Finding] = {}
 
     def run(self, areas: list[Area]) -> Result:
+        """Busca en todas las zonas y devuelve el resultado. No vuelve hasta que termina o se cancela."""
         global _salt
         _salt = os.urandom(16)
         r = self.result
@@ -748,6 +774,7 @@ class Scanner:
             self.result.findings.append(f)
 
     def _coordinate(self, pending: list[Task], skip: set[str], clean: set[int]) -> None:
+        """Reparte los trabajos, recoge lo que encuentran los procesos y va contando el progreso."""
         r = self.result
         if self.processes:
             ctx = mp.get_context("spawn")
@@ -831,10 +858,11 @@ def user_environment() -> dict[str, str]:
 
 
 def wsl_homes() -> list[str]:
+    """Las carpetas personales de cada Ubuntu u otro Linux instalado en Windows."""
     if sys.platform != "win32":
         return []
     try:
-        out = subprocess.run(["wsl.exe", "-l", "-q"], capture_output=True, timeout=8,
+        out = subprocess.run([system("wsl.exe"), "-l", "-q"], capture_output=True, timeout=8,
                              env={**os.environ, "WSL_UTF8": "1"}, creationflags=subprocess.CREATE_NO_WINDOW)
     except (OSError, subprocess.SubprocessError):
         return []
@@ -845,6 +873,7 @@ def wsl_homes() -> list[str]:
 
 
 def default_areas() -> list[Area]:
+    """Los sitios que se ofrecen en la pantalla «Dónde miro»."""
     home = Path.home()
     history = [home / n for n in sorted(HISTORY_NAMES)]
     appdata = os.environ.get("APPDATA")
@@ -859,13 +888,14 @@ def default_areas() -> list[Area]:
     trash = papelera.folders()
     if trash:
         areas.append(Area("trash", "Papelera", "Lo que borraste y sigue en el disco", trash))
-    system = {"windows", "program files", "program files (x86)", "programdata", "users", "perflogs", "recovery",
+    own = {"windows", "program files", "program files (x86)", "programdata", "users", "perflogs", "recovery",
               "$recycle.bin", "system volume information", "documents and settings", "msocache", "$windows.~bt",
-              "$winreagent", "windows.old", "python313"}
+              "$winreagent", "windows.old"}
     drive = os.environ.get("SystemDrive", "C:") + "\\"
     try:
         others = [e.path for e in os.scandir(drive)
-                  if e.is_dir(follow_symlinks=False) and not e.is_junction() and e.name.lower() not in system
+                  if e.is_dir(follow_symlinks=False) and not e.is_junction() and e.name.lower() not in own
+                  and not re.fullmatch(r"(?i)python3\d*", e.name)  # el propio Python, si se instaló para todos
                   and not e.stat(follow_symlinks=False).st_file_attributes & (stat.FILE_ATTRIBUTE_HIDDEN | stat.FILE_ATTRIBUTE_SYSTEM)]
     except (OSError, AttributeError):
         others = []

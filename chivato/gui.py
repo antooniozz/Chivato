@@ -12,201 +12,25 @@ import threading
 import time
 import tkinter as tk
 import webbrowser
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import scanner
-from . import arreglar, cebo, comprobar, emergencia, filtraciones, freno, ia, nota, paquetes, repetidas, vigilar
-from .lista import CLOSED, ICONS, AlertList
+from . import (arreglar, cebo, comprobar, emergencia, externos, filtraciones, freno, ia, nota, paquetes, repetidas, scanner,
+               vigilar)
+from .lista import AlertList
+from .piezas import CopyText, LevelTile, MenuRow, NoteChart, number, plural, shorten
 from .pista import has_hint, hints, mask
 from .report import export_text, where, write_report
 from .rules import EN_SU_SITIO, GUIDES, REVISAR, URGENTE, reason
 from .scanner import Area, Finding, Scanner
 from .store import Store, ago, counts, coverage_note, data_dir
-from .theme import BG, CARD, FONT, HOVER, LEVELS, LINE, MAIN, MUTED, TEXT, Theme
-
-
-def plural(n: int, word: str) -> str:
-    return f"{number(n)} {word}{'' if n == 1 else 's'}"
-
-
-def number(n: int) -> str:
-    return f"{n:,}".replace(",", ".")
-
-
-def shorten(text: str, size: int) -> str:
-    return text if len(text) <= size else "..." + text[3 - size:]
-
-
-class CopyText(tk.Text):
-    """Texto que se puede seleccionar con el ratón y copiar. Crece solo hasta enseñarlo todo."""
-
-    def __init__(self, parent, text="", grow=True, **options):
-        super().__init__(parent, **{"height": 1, "width": 1, "bd": 0, "relief": "flat", "highlightthickness": 0, "wrap": "word",
-                                    "padx": 2, "pady": 0, "cursor": "xterm", "selectbackground": MAIN,
-                                    "selectforeground": "#ffffff", "inactiveselectbackground": MAIN, "takefocus": 0, **options})
-        self.grow, self.seen, self.shown = grow, 0, None
-        self.set(text)
-        self.bind("<Button-1>", lambda e: self.focus_set(), add=True)  # sin foco, Ctrl+C no llega
-        self.bind("<Button-3>", self._menu)
-        self.bind("<Control-a>", self._all)
-        self.bind("<Configure>", self._resize)
-
-    def set(self, *parts) -> None:
-        """Cada parte es un texto o un par (texto, etiqueta)."""
-        if parts == self.shown:
-            return  # no se pierde lo que haya seleccionado
-        self.shown = parts
-        tk.Text.configure(self, state="normal")
-        self.delete("1.0", "end")
-        for part in parts:
-            self.insert("end", *(part if isinstance(part, tuple) else (part,)))
-        tk.Text.configure(self, state="disabled")
-        self._fit()
-
-    def _resize(self, event) -> None:
-        if event.width != self.seen:
-            self.seen = event.width
-            self._fit()
-
-    def _fit(self) -> None:
-        if self.grow and self.seen > 1:
-            lines = int(self.tk.call(self._w, "count", "-update", "-displaylines", "1.0", "end-1c") or 0) + 1
-            if lines != int(self["height"]):
-                tk.Text.configure(self, height=lines)
-
-    def _all(self, _event=None) -> str:
-        self.focus_set()
-        self.tag_add("sel", "1.0", "end-1c")
-        return "break"
-
-    def _menu(self, event) -> None:
-        self.focus_set()
-        menu = tk.Menu(self, tearoff=0)
-        menu.add_command(label="Copiar", command=lambda: self.event_generate("<<Copy>>"),
-                         state="normal" if self.tag_ranges("sel") else "disabled")
-        menu.add_command(label="Seleccionar todo", command=self._all)
-        menu.tk_popup(event.x_root, event.y_root)
-
-
-class LevelTile(ttk.Frame):
-    """Cuántos avisos hay de una gravedad. La elegida se ve en color."""
-
-    def __init__(self, parent, app, level: str, command):
-        super().__init__(parent, takefocus=1, cursor="hand2")
-        self.level, self.on, (self.one, self.many, self.color, self.soft) = level, False, LEVELS[level]
-        self.number = tk.Label(self, font=(FONT + " Semibold", 20), bd=0, pady=0)
-        self.word = tk.Label(self, font=(FONT, 10), bd=0, pady=0)
-        self.number.pack(pady=(app.px(6), 0))
-        self.word.pack(pady=(0, app.px(9)))
-        for w in (self, self.number, self.word):
-            w.bind("<Button-1>", lambda e: command())
-        self.bind("<Enter>", lambda e: self._paint(True))
-        self.bind("<Leave>", lambda e: self._paint(False))
-        self.bind("<FocusIn>", lambda e: self._paint(True))
-        self.bind("<FocusOut>", lambda e: self._paint(False))
-        self.bind("<Return>", lambda e: command())
-        self.bind("<space>", lambda e: command())
-
-    def set(self, count: int, on: bool) -> None:
-        self.number.configure(text=number(count))
-        self.word.configure(text=self.one if count == 1 else self.many)
-        self.on = on
-        self._paint(False)
-
-    def _paint(self, hover: bool) -> None:
-        self.configure(style=("On." if self.on else "Hover." if hover else "") + self.level + ".Tile.TFrame")
-        back = self.color if self.on else self.soft if hover else CARD
-        for w in (self.number, self.word):
-            w.configure(bg=back, fg="#ffffff" if self.on else self.color)
-
-
-class MenuRow(tk.Frame):
-    """Una fila que lleva a otra pantalla: icono, título, cómo está y una flecha."""
-
-    def __init__(self, parent, app, icon: str, title: str, command, gap=8):
-        super().__init__(parent, bg=CARD, takefocus=1, cursor="hand2", highlightthickness=app.px(2), highlightbackground=CARD,
-                         highlightcolor=MAIN)
-        px = app.px
-        parts = [tk.Label(self, image=app.theme.images["tile"], text=icon, compound="center", font=(ICONS, 13), fg=MAIN, bd=0),
-                 tk.Label(self, text=CLOSED, font=(ICONS, 9), fg=MUTED, bd=0)]
-        parts[0].pack(side="left", padx=(px(6), px(12)), pady=px(gap))
-        parts[1].pack(side="right", padx=(px(8), px(8)))
-        side = tk.Frame(self)
-        side.pack(side="left", fill="x", expand=True)
-        name = tk.Label(side, text=title, font=(FONT + " Semibold", 11), fg=TEXT, anchor="w", bd=0, pady=0)
-        self.text = tk.Label(side, font=(FONT, 9), fg=MUTED, anchor="w", bd=0, pady=0, width=1)  # el ancho lo pone la fila
-        name.pack(fill="x")
-        self.text.pack(fill="x")
-        self.parts = [self, side, name, self.text, *parts]
-        for w in self.parts:
-            w.configure(bg=CARD)
-            w.bind("<Button-1>", lambda e: command())
-        self.bind("<Enter>", lambda e: self._paint(HOVER))
-        self.bind("<Leave>", lambda e: self._paint(CARD))
-        self.bind("<Return>", lambda e: command())
-        self.bind("<space>", lambda e: command())
-
-    def _paint(self, color: str) -> None:
-        for w in self.parts:
-            w.configure(bg=color)
-
-    def set(self, text: str) -> None:
-        self.text.configure(text=text)
-
-
-class NoteChart(tk.Canvas):
-    """La nota de las últimas búsquedas. Al pasar el ratón dice la de cada una."""
-
-    def __init__(self, parent, app, points: list[dict]):
-        super().__init__(parent, bg=CARD, highlightthickness=0, bd=0, height=app.px(150), width=1)
-        self.app, self.points = app, points
-        self.bind("<Configure>", lambda e: self.draw())
-        self.bind("<Motion>", lambda e: self.draw(e.x))
-        self.bind("<Leave>", lambda e: self.draw())
-
-    @staticmethod
-    def day(point: dict, points: list[dict]) -> str:
-        """Con la hora si ese día hubo varias."""
-        when = datetime.fromisoformat(point["when"])
-        many = sum(p["when"][:10] == point["when"][:10] for p in points) > 1
-        return f"{when:%d/%m/%Y}" + (f", {when:%H:%M}" if many else "")
-
-    def draw(self, mouse: int | None = None) -> None:
-        self.delete("all")
-        px, points = self.app.px, self.points
-        left, right, top, bottom = px(30), self.winfo_width() - px(30), px(24), self.winfo_height() - px(26)
-        if right <= left:
-            return
-        xs = [left + px(8) + (right - left - px(16)) * i / (len(points) - 1) for i in range(len(points))]
-        ys = [bottom - (bottom - top) * p["note"] / 100 for p in points]
-        for value in (0, 50, 100):
-            y = bottom - (bottom - top) * value / 100
-            self.create_line(left, y, right, y, fill=LINE)
-            self.create_text(left - px(6), y, text=str(value), anchor="e", fill=MUTED, font=(FONT, 8))
-        self.create_text(left, bottom + px(8), text=self.day(points[0], [])[:5], anchor="nw", fill=MUTED, font=(FONT, 8))
-        self.create_text(right, bottom + px(8), text=self.day(points[-1], [])[:5], anchor="ne", fill=MUTED, font=(FONT, 8))
-        near = None if mouse is None else min(range(len(xs)), key=lambda i: abs(xs[i] - mouse))
-        if near is not None:
-            self.create_line(xs[near], top, xs[near], bottom, fill=MUTED, dash=(2, 3))
-        self.create_line(*[v for xy in zip(xs, ys) for v in xy], fill=MAIN, width=px(2), joinstyle="round", capstyle="round")
-        r = px(4)
-        for x, y in zip(xs, ys):
-            self.create_oval(x - r, y - r, x + r, y + r, fill=MAIN, outline=CARD, width=px(2))
-        if near is None:
-            self.create_text(xs[-1], ys[-1] - px(8), text=str(points[-1]["note"]), anchor="s", fill=TEXT, font=(FONT + " Semibold", 10))
-            return
-        p = points[near]
-        tip = self.create_text(xs[near], ys[near] - px(12), text=f"{self.day(p, self.app.store.points())}: {p['note']}", anchor="s", fill="#ffffff", font=(FONT, 9))
-        x0, y0, x1, y1 = self.bbox(tip)
-        dx = max(px(6) - x0, 0) + min(self.winfo_width() - px(6) - x1, 0)
-        dy = max(px(4) - y0, 0)
-        self.move(tip, dx, dy)
-        self.tag_raise(tip, self.create_rectangle(x0 + dx - px(6), y0 + dy - px(3), x1 + dx + px(6), y1 + dy + px(3), fill=TEXT, outline=""))
+from .theme import BG, CARD, FONT, LEVELS, LINE, MAIN, MUTED, TEXT, Theme
 
 
 class App(tk.Tk):
+    """La ventana entera. Cada pantalla es un método `show_...` que borra la anterior y dibuja la suya."""
+
     def __init__(self, store: Store | None = None):
         super().__init__()
         self.store = store or Store()
@@ -244,6 +68,7 @@ class App(tk.Tk):
 
     # --- piezas -----------------------------------------------------------
     def label(self, parent, text="", size=10, color=TEXT, bold=False, bg=BG, **pack):
+        """Un texto que se puede seleccionar y copiar."""
         w = CopyText(parent, text, bg=bg, fg=color, font=(FONT, size, "bold" if bold else "normal"))
         w.pack(fill="x", **pack)
         return w
@@ -267,6 +92,7 @@ class App(tk.Tk):
         return face, self.label(side, title, 18, color, bold=True), self.label(side, text, 10, MUTED)
 
     def button(self, parent, text, command, style="Soft.TButton", **pack):
+        """Un botón ya colocado."""
         b = ttk.Button(parent, text=text, command=command, style=style)
         b.pack(**pack)
         return b
@@ -280,13 +106,16 @@ class App(tk.Tk):
             self.button(self.body, "←  " + back[0], back[1], "Back.TButton", anchor="w", pady=(0, self.px(8)))
 
     def _go_back(self, event=None) -> None:
+        """Escape y Alt+Izquierda hacen lo mismo que la flecha de volver."""
         if self.back:
             self.back()
 
     def report_callback_exception(self, exc, value, tb):
+        """Un fallo inesperado se dice, sin detalles: podrían llevar texto de un archivo."""
         messagebox.showerror("Chivato", f"Algo ha fallado: {exc.__name__}. Vuelve a intentarlo.")
 
     def _close(self) -> None:
+        """Al cerrar no queda nada en marcha: ni búsquedas, ni consultas, ni descargas."""
         self.cancel.set()
         ia.stop()
         if self.download:
@@ -297,6 +126,7 @@ class App(tk.Tk):
 
     # --- inicio -----------------------------------------------------------
     def show_start(self) -> None:
+        """La pantalla inicial: última búsqueda, nota, menú y el botón Comenzar."""
         self.open("start")
         # Va primero para que, si falta espacio, nunca se corte el botón principal.
         bottom = tk.Frame(self.body, bg=BG)
@@ -365,9 +195,11 @@ class App(tk.Tk):
 
     @staticmethod
     def _arrow(change: int) -> str:
+        """Lo que ha subido o bajado la nota."""
         return f"  ▲ {change}" if change > 0 else f"  ▼ {-change}" if change < 0 else ""
 
     def _open_level(self, level: str) -> None:
+        """Abre los avisos por la gravedad pulsada."""
         self.level = level
         self.show_results()
 
@@ -383,6 +215,7 @@ class App(tk.Tk):
         return frame
 
     def _draw_guard(self, found: list) -> None:
+        """La frase de la protección automática en el menú."""
         if self.screen != "start" or len(found) != 2 or not self.guard_row.winfo_exists():
             return
         week, brake = found
@@ -398,12 +231,14 @@ class App(tk.Tk):
         self.places.set(text[:1].upper() + text[1:] if names else "Nada marcado. Elige al menos un sitio")
 
     def _find_areas(self) -> None:
+        """Mira qué carpetas hay. En otro hilo, porque preguntar por Ubuntu tarda."""
         try:
             self.events.put(("areas", scanner.default_areas()))
         except Exception as e:  # el hilo no puede morir en silencio
             self.events.put(("error", type(e).__name__))
 
     def _wait_areas(self) -> None:
+        """Recoge las carpetas y recupera lo que se marcó la última vez."""
         try:
             kind, value = self.events.get_nowait()
         except queue.Empty:
@@ -422,6 +257,7 @@ class App(tk.Tk):
 
     @staticmethod
     def _folder_area(path: str) -> Area:
+        """La zona de una carpeta añadida a mano."""
         return Area("folder:" + path.lower(), os.path.basename(path.rstrip("\\/")) or path, path, [path])
 
     def show_places(self) -> None:
@@ -507,6 +343,7 @@ class App(tk.Tk):
         self.list_row.set(text)
 
     def _get_list(self) -> None:
+        """Descarga la lista de paquetes, o la cancela si ya estaba en ello."""
         if self.download:
             self.download.cancel()
             self.download = None
@@ -518,6 +355,7 @@ class App(tk.Tk):
         self._draw_list()
 
     def _watch_list(self) -> None:
+        """Mira cada poco cómo va la descarga."""
         if not self.download:
             return
         state = self.download.state()
@@ -533,6 +371,7 @@ class App(tk.Tk):
         self._draw_list()
 
     def _add_folder(self) -> None:
+        """Añade una carpeta a los sitios donde mirar."""
         path = filedialog.askdirectory(parent=self, title="Elige una carpeta")
         if not path:
             return
@@ -548,6 +387,7 @@ class App(tk.Tk):
 
     # --- protección automática --------------------------------------------
     def show_guards(self) -> None:
+        """La pantalla de protección automática: revisión semanal, freno en Git y clave cebo."""
         self.open("guards", ("Inicio", self.show_start))
         self.header("Protección automática", "Para no tener que acordarte de mí. Tú decides qué se activa.")
         box = tk.Frame(self.body, bg=BG)
@@ -579,6 +419,7 @@ class App(tk.Tk):
         self._look_guards()
 
     def _look_guards(self) -> None:
+        """Pregunta si están activados y pone el botón que toca."""
         # Preguntar a Windows y a Git tarda un poco: en otro hilo.
         def show(found) -> None:
             if self.screen != "guards":
@@ -593,6 +434,7 @@ class App(tk.Tk):
         self._in_background(lambda: [vigilar.active(), freno.active()], show)
 
     def _switch(self, name: str) -> None:
+        """Activa o quita una protección, siempre preguntando antes de activarla."""
         guard, on = {"vigilar": vigilar, "freno": freno}[name], self.guards[name][2]
         if not on:
             if name == "vigilar" and not self.store.last:
@@ -614,6 +456,7 @@ class App(tk.Tk):
 
     # --- clave cebo -------------------------------------------------------
     def show_bait(self) -> None:
+        """La pantalla de la clave cebo: cómo prepararla o, si ya está, cómo va."""
         self.open("bait", ("Protección", self.show_guards))
         self.header("Clave cebo", "Una trampa para ladrones: solo salta si alguien la usa.")
         box = tk.Frame(self.body, bg=BG)
@@ -652,6 +495,7 @@ class App(tk.Tk):
         self._reach(inside)
 
     def _place_bait(self) -> None:
+        """Lee la clave copiada, confirma dónde ponerla y la pone."""
         try:
             keys = cebo.parse(self.clipboard_get())
         except tk.TclError:  # vacío, o una imagen
@@ -680,6 +524,7 @@ class App(tk.Tk):
         self.show_bait()
 
     def _remove_bait(self) -> None:
+        """Quita el cebo. Si alguien cambió el archivo, no lo borra."""
         bait = self.store.data["bait"]
         if cebo.state(bait) == "ok" and not messagebox.askyesno("Chivato", f"Voy a borrar este archivo:\n{bait['path']}\n\n¿Quito el cebo?", default="no",
                                                                 parent=self):
@@ -697,6 +542,7 @@ class App(tk.Tk):
 
     # --- mis filtraciones -------------------------------------------------
     def show_leaks(self) -> None:
+        """La pantalla de filtraciones: correo, una contraseña o todo lo encontrado."""
         self.open("leaks", ("Inicio", self.show_start))
         self.header("Revisar mis filtraciones", "Mira si tu correo, tus contraseñas o tus claves andan por internet.")
         box = tk.Frame(self.body, bg=BG)
@@ -736,9 +582,11 @@ class App(tk.Tk):
         self._reach(inside)
 
     def _heading(self, card, text: str, color=TEXT) -> None:
+        """El título de una tarjeta."""
         self.label(card, text, 13, color, True, bg=CARD, pady=(self.px(2), self.px(6)))
 
     def _note(self, card, text: str) -> None:
+        """La explicación en gris de una tarjeta."""
         self.label(card, text, 10, MUTED, bg=CARD, pady=(0, self.px(10)))
 
     def _pair(self, card, first: tuple, second: tuple) -> None:
@@ -749,6 +597,7 @@ class App(tk.Tk):
         self.button(row, *second, "CardSoft.TButton", side="left", padx=(self.px(10), 0))
 
     def _line(self, card) -> None:
+        """Una raya para separar."""
         tk.Frame(card, bg=LINE, height=1).pack(fill="x", pady=self.px(12))
 
     def _form(self, card, text: str, command, hide: str = "") -> list:
@@ -765,6 +614,7 @@ class App(tk.Tk):
         return [entry, button, result]
 
     def _say(self, result, text: str, color=TEXT, bold=False) -> None:
+        """Una línea de respuesta debajo de un formulario."""
         self.label(result, text, 10, color, bold, bg=CARD, pady=(self.px(8), 0))
 
     def _look_up(self, form: list, work, draw) -> None:
@@ -797,6 +647,7 @@ class App(tk.Tk):
         self._in_background(ask, show)
 
     def _search_mail(self) -> None:
+        """Busca el correo escrito."""
         address = self.mail[0].get().strip()
         if not filtraciones.is_email(address):
             for child in self.mail[2].winfo_children():
@@ -806,6 +657,7 @@ class App(tk.Tk):
         self._look_up(self.mail, lambda: filtraciones.email(address), self._draw_leaks)
 
     def _draw_leaks(self, result, leaks: list, most: int = 5) -> None:
+        """Las filtraciones de un correo, de cinco en cinco."""
         for child in result.winfo_children():
             child.destroy()
         if not leaks:
@@ -828,6 +680,7 @@ class App(tk.Tk):
         self.label(result, f"Datos de {filtraciones.EMAILS}.", 9, MUTED, bg=CARD, pady=(self.px(8), 0))
 
     def _search_password(self) -> None:
+        """Comprueba la contraseña escrita y la borra de la casilla."""
         value = self.word[0].get()
         if not value:
             return
@@ -843,6 +696,7 @@ class App(tk.Tk):
         self._look_up(self.word, lambda: filtraciones.password(value), draw)
 
     def _search_mine(self) -> None:
+        """Comprueba todas las contraseñas y claves de los avisos."""
         def draw(result, answer) -> None:
             found = answer.found
             for text in answer.failed:
@@ -873,6 +727,7 @@ class App(tk.Tk):
         self._look_up(self.all_mine, lambda: filtraciones.mine(found), draw)
 
     def _link(self, parent, text: str, command, size=9) -> tk.Label:
+        """Un texto que se pulsa, también con el teclado."""
         link = tk.Label(parent, text=text, bg=CARD, fg=MAIN, font=(FONT, size, "underline"), cursor="hand2", anchor="w", bd=0, pady=0, width=1,
                         takefocus=1, highlightthickness=1, highlightbackground=CARD, highlightcolor=MAIN)
         link.pack(fill="x", pady=(self.px(2), 0))
@@ -886,6 +741,7 @@ class App(tk.Tk):
         return sorted(self.store.united(), key=lambda f: self.store.opinion(f) is not None)[:ia.MOST]
 
     def show_ai(self) -> None:
+        """La pantalla de la segunda opinión de Claude."""
         if self.screen not in ("ai", "ai_text"):
             self.ai_back = ("Avisos", self.show_results) if self.screen == "results" else ("Inicio", self.show_start)
         self.open("ai", self.ai_back)
@@ -912,6 +768,7 @@ class App(tk.Tk):
         self._reach(inside)
 
     def _draw_ai_state(self, text: str, state) -> None:
+        """La tarjeta de arriba: qué falta para usarlo, el botón de analizar o la espera."""
         card, ask = self.ai_card, self._to_ask()
         for child in card.winfo_children():
             child.destroy()
@@ -951,10 +808,12 @@ class App(tk.Tk):
         self._reach(self.ai_inside)
 
     def _copy_install(self) -> None:
+        """Copia la orden que instala Claude."""
         self.clipboard_clear()
         self.clipboard_append(ia.INSTALL)
 
     def _login_ai(self) -> None:
+        """Abre la ventana de Claude para entrar."""
         try:
             ia.login()
         except ia.Failed as e:
@@ -985,6 +844,7 @@ class App(tk.Tk):
         self._in_background(work, show)
 
     def _draw_opinions(self, inside) -> None:
+        """Lo que opinó Claude, agrupado por lo que hay que hacer."""
         said = [(f, o) for f in self.store.united() if (o := self.store.opinion(f))]
         if not said:
             return
@@ -1010,6 +870,7 @@ class App(tk.Tk):
                 self.label(card, o["solucion"], 10, bg=CARD, pady=(self.px(1), self.px(4)))
 
     def show_ai_text(self) -> None:
+        """Enseña el texto exacto que se envía."""
         self.open("ai_text", ("Revisar con IA", self.show_ai))
         self.label(self.body, "Lo que recibe Claude", 16, bold=True)
         self.label(self.body, "Este es el texto completo: mis instrucciones y la ficha de cada aviso.", 9, MUTED, pady=(self.px(2), self.px(10)))
@@ -1025,6 +886,7 @@ class App(tk.Tk):
 
     # --- guía para hackeos ------------------------------------------------
     def show_emergency(self) -> None:
+        """La guía para hackeos, con casillas."""
         self.open("emergency", ("Filtraciones", self.show_leaks))
         plan = emergencia.steps(self.store.findings())
         done = self.store.data["emergency"]
@@ -1051,11 +913,13 @@ class App(tk.Tk):
         self._draw_plan()
 
     def _mark_step(self) -> None:
+        """Guarda los pasos hechos en cuanto se marcan."""
         self.store.data["emergency"] = [k for k, v in self.plan.items() if v.get()]
         self.store.save()
         self._draw_plan()
 
     def _draw_plan(self) -> None:
+        """La barra y la frase de cuánto queda."""
         done, total = len([v for v in self.plan.values() if v.get()]), len(self.plan)
         self.plan_bar.configure(value=done)
         self.plan_text.set("Hecho todo. Vigila tus cuentas unas semanas y haz otra búsqueda." if done == total else
@@ -1063,6 +927,7 @@ class App(tk.Tk):
 
     # --- nota y evolución -------------------------------------------------
     def show_note(self) -> None:
+        """La pantalla de la nota: evolución y qué quita puntos."""
         self.open("note", ("Inicio", self.show_start))
         points, c = self.store.points(), counts(self.store.united())
         now, change = points[-1]["note"], nota.change(points)
@@ -1105,6 +970,7 @@ class App(tk.Tk):
 
     # --- búsqueda ---------------------------------------------------------
     def begin(self) -> None:
+        """Guarda los sitios marcados y empieza a buscar en otro hilo."""
         chosen = [a for a in self.areas if self.checks[a.key].get()]
         if not chosen:
             messagebox.showinfo("Chivato", "Marca al menos un sitio donde mirar.")
@@ -1122,6 +988,7 @@ class App(tk.Tk):
         self.after(100, self._poll)
 
     def show_scan(self) -> None:
+        """La pantalla de la búsqueda en marcha."""
         self.open("scan")
         self.stop = self.button(self.body, "Cancelar la búsqueda", self._stop, side="bottom", fill="x")
         self.face, _, _ = self.header("Estoy buscando...", "Sigue con lo tuyo: trabajo en segundo plano y cedo el paso a tus programas.",
@@ -1144,15 +1011,18 @@ class App(tk.Tk):
         self._refresh_scan()
 
     def _progress(self, *state) -> None:
+        """La llama la búsqueda desde su hilo: solo apunta, porque Tkinter no se puede tocar desde ahí."""
         self.progress = state
 
     def _scan(self, scan: Scanner, chosen: list[Area]) -> None:
+        """El hilo de la búsqueda."""
         try:
             self.events.put(("done", scan.run(chosen)))
         except Exception as e:
             self.events.put(("error", type(e).__name__))
 
     def _stop(self) -> None:
+        """Pide a la búsqueda que pare."""
         self.cancel.set()
         self.stop.state(["disabled"])
 
@@ -1163,6 +1033,7 @@ class App(tk.Tk):
         return self.store.united()
 
     def _refresh_scan(self) -> None:
+        """Pone al día el contador y los últimos avisos."""
         files, _, folder = self.progress
         found = self._current()
         urgent = counts(found)[URGENTE]
@@ -1182,6 +1053,7 @@ class App(tk.Tk):
         self.peek.state(["!disabled" if found else "disabled"])
 
     def _poll(self) -> None:
+        """Mira cada poco si la búsqueda ha terminado y, mientras, refresca la pantalla."""
         try:
             kind, value = self.events.get_nowait()
         except queue.Empty:
@@ -1211,6 +1083,7 @@ class App(tk.Tk):
 
     # --- lista de avisos --------------------------------------------------
     def show_results(self) -> None:
+        """La pantalla de los avisos, con la búsqueda terminada o en marcha."""
         top = self.list_top if self.screen == "detail" else 0
         self.open("results", ("Búsqueda", self.show_scan) if self.scan else ("Inicio", self.show_start))
         self.findings = self._current()
@@ -1261,6 +1134,7 @@ class App(tk.Tk):
             self.list.canvas.yview_moveto(top)
 
     def _choose(self, level: str) -> None:
+        """Cambia de gravedad."""
         self.level = level
         self._fill()
 
@@ -1271,6 +1145,7 @@ class App(tk.Tk):
             self._fill()
 
     def _fill(self) -> None:
+        """Rellena la lista con los avisos de la gravedad elegida."""
         self.filled = time.monotonic()
         c = counts(self.findings)
         for level, tile in self.tiles.items():
@@ -1288,12 +1163,14 @@ class App(tk.Tk):
             self.empty.place(relx=.5, rely=.45, anchor="center")
 
     def _copy(self, found: list[Finding]) -> None:
+        """Copia los avisos: qué son y dónde están, sin la clave."""
         if found:
             self.clipboard_clear()
             self.clipboard_append("\n".join(f"{LEVELS[f.severity][0]}: {GUIDES[f.guide].title}. {where(f)}" for f in found))
 
     # --- un aviso ---------------------------------------------------------
     def show_detail(self, f: Finding) -> None:
+        """La pantalla de un aviso: dónde está, qué puede pasar y qué hacer."""
         if self.screen == "results":
             self.list_top = self.list.canvas.yview()[0]
         self.open("detail", ("Avisos", self.show_results))
@@ -1352,6 +1229,7 @@ class App(tk.Tk):
         self._in_background(lambda: hints(f) or ["Ya no la encuentro ahí: puede que la hayas cambiado o borrado."], show)
 
     def _in_background(self, work, show) -> None:
+        """Hace `work` en otro hilo y pasa su resultado a `show` en el de la ventana. Si falla, le pasa una frase."""
         found = []
 
         def read() -> None:
@@ -1399,6 +1277,7 @@ class App(tk.Tk):
             self.label(parent, "Cuando termine la búsqueda podrás arreglarlo desde aquí.", 9, MUTED, bg=CARD, pady=(self.px(6), 0))
 
     def _fix(self, f: Finding, fix) -> None:
+        """Pregunta, arregla el aviso y dice cómo ha ido."""
         if not messagebox.askyesno("Chivato", fix.question, icon="warning", default="no", parent=self):
             return
         try:
@@ -1413,6 +1292,7 @@ class App(tk.Tk):
         self.show_results()
 
     def _check_key(self, f: Finding) -> None:
+        """Pregunta y comprueba si la clave sigue activa."""
         name = comprobar.SERVICES[f.rule][0]
         if not messagebox.askyesno("Chivato", f"Para saberlo tengo que enviar la clave a {name}, su propio servicio, por una conexión "
                                    "segura. No se envía a nadie más ni cambia nada.\n\n¿La compruebo?", default="no", parent=self):
@@ -1426,20 +1306,24 @@ class App(tk.Tk):
 
     @staticmethod
     def _reveal(path: str) -> None:
+        """Abre el Explorador con el archivo señalado."""
         if sys.platform == "win32":
-            subprocess.Popen(f'explorer /select,"{path}"')
+            subprocess.Popen(f'"{externos.windows("explorer.exe")}" /select,"{path}"')
         else:
             subprocess.Popen(["xdg-open", os.path.dirname(path)])
 
     def _ignore(self, f: Finding) -> None:
+        """«Está bien, no avisar»."""
         self.store.ignore(f)
         self.show_results()
 
     def _restore(self) -> None:
+        """Vuelve a enseñar los descartados."""
         self.store.restore_ignored()
         self.show_results()
 
     def _export(self) -> None:
+        """Guarda los avisos en un JSON."""
         path = filedialog.asksaveasfilename(parent=self, title="Guardar los avisos", defaultextension=".json",
                                             filetypes=[("JSON", "*.json")],
                                             initialfile=f"chivato-avisos-{self.store.last['when'][:10]}.json")
@@ -1451,6 +1335,7 @@ class App(tk.Tk):
                 messagebox.showerror("Chivato", "No he podido guardar ahí. Prueba en otra carpeta.")
 
     def _report(self) -> None:
+        """Crea el informe y lo abre en el navegador."""
         path = write_report(self.store)
         if sys.platform == "win32":
             os.startfile(path)
@@ -1459,6 +1344,7 @@ class App(tk.Tk):
 
 
 def prepare() -> None:
+    """Ajustes de Windows que hay que hacer antes de crear la ventana: texto nítido e icono propio."""
     if sys.platform == "win32":
         import ctypes
         try:
@@ -1469,6 +1355,7 @@ def prepare() -> None:
 
 
 def main(results: bool = False) -> None:
+    """Abre Chivato. Con `results`, directamente en los avisos."""
     prepare()
     turn = vigilar.Turn(data_dir())  # mientras la ventana esté abierta, la revisión semanal espera para guardar
     turn.take(3)

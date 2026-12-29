@@ -21,6 +21,7 @@ _TAG = re.compile(r"<[^>]+>")
 
 
 def _zip(path: str, office: bool, wanted):
+    """Los archivos que interesan de un ZIP o un documento, con topes de tamaño."""
     total = 0
     with zipfile.ZipFile(path) as z:
         for info in z.infolist()[:MAX_MEMBERS]:
@@ -37,6 +38,7 @@ def _zip(path: str, office: bool, wanted):
 
 
 def _tar(path: str, wanted):
+    """Los archivos que interesan de un TAR, comprimido o no, con los mismos topes."""
     total = 0
     with tarfile.open(path, "r|*") as t:
         for n, info in enumerate(t):
@@ -48,6 +50,7 @@ def _tar(path: str, wanted):
 
 
 def _gzip(path: str):
+    """El único archivo que lleva dentro un `.gz`."""
     with gzip.open(path) as f:
         data = f.read(MAX_MEMBER + 1)
     if len(data) <= MAX_MEMBER:

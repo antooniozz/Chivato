@@ -17,6 +17,7 @@ ACTIVE, DEAD, UNKNOWN = "activa", "anulada", "sin saber"
 
 
 def _bearer(key: str) -> dict:
+    """La cabecera con la que casi todos los servicios reciben la clave."""
     return {"Authorization": "Bearer " + key}
 
 
@@ -38,11 +39,15 @@ SERVICES = {
 
 
 class _Stay(urllib.request.HTTPRedirectHandler):
+    """No sigue redirecciones: la clave podría acabar en otro servidor."""
+
     def redirect_request(self, *args):
+        """Responde siempre que no."""
         return None
 
 
 def _get(url: str, headers: dict, limit: int = 20000, data: bytes | None = None) -> tuple[int, bytes]:
+    """Hace la consulta por una conexión segura. Devuelve el código de respuesta y el texto."""
     opener = urllib.request.build_opener(_Stay, urllib.request.HTTPSHandler(context=ssl.create_default_context()))
     request = urllib.request.Request(url, data, headers={"User-Agent": "Chivato", "Accept": "application/json", **headers})
     try:
@@ -53,10 +58,12 @@ def _get(url: str, headers: dict, limit: int = 20000, data: bytes | None = None)
 
 
 def can_check(f: Finding) -> bool:
+    """¿Es una clave de un servicio al que se le puede preguntar?"""
     return f.rule in SERVICES
 
 
 def check(rule: str, key: str, get=_get) -> str:
+    """Pregunta por una clave: activa, anulada o sin saber."""
     _, url, headers = SERVICES[rule]
     try:
         status, body = get(url, headers(key))

@@ -1,4 +1,5 @@
 @echo off
 setlocal
-set "PYTHONPATH=%~dp0.."
-start "" pythonw -P -m chivato
+rem Sin esto, Windows abriria antes un pythonw.exe que hubiera en la carpeta actual.
+set "NoDefaultCurrentDirectoryInExePath=1"
+start "" pythonw -I "%~dp0chivato.pyw"

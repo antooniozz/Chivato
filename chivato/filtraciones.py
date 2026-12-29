@@ -38,6 +38,7 @@ class Failed(Exception):
 
 @dataclass
 class Leak:
+    """Una filtración en la que aparece el correo."""
     name: str
     year: str
     data: list[str]
@@ -47,6 +48,7 @@ class Leak:
 
 @dataclass
 class Check:
+    """El resultado de comprobar todas las contraseñas y claves de los avisos."""
     passwords: int = 0  # cuántas distintas se han mirado
     keys: int = 0
     left: int = 0  # las que no han cabido en esta vez
@@ -55,6 +57,7 @@ class Check:
 
 
 def _ask(url: str, headers: dict, limit: int, get, name: str, data: bytes | None = None) -> bytes:
+    """Hace la consulta y convierte cualquier fallo en una frase para la persona."""
     try:
         status, body = get(url, headers, limit, data)
     except (OSError, ValueError):
@@ -78,6 +81,7 @@ def password(value: str, get=_get) -> int:
 
 
 def is_email(text: str) -> bool:
+    """¿Parece un correo completo?"""
     return bool(re.fullmatch(r"[^\s@/?#]{1,64}@[^\s@/?#]+\.[^\s@/?#.]{2,}", text)) and len(text) <= 254
 
 
@@ -108,6 +112,7 @@ def _no_words(value: str) -> bool:
 
 
 def is_key(f: Finding, value: str) -> bool:
+    """¿Se puede enviar su huella a GitGuardian? Solo si es larga y al azar."""
     if f.rule in ("seed", "docker"):  # una cartera, y usuario con contraseña
         return False
     return is_random(value) and (f.rule not in RULES or _no_words(value))

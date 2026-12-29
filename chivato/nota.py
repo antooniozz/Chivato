@@ -14,14 +14,17 @@ def losses(c: dict[str, int]) -> tuple[int, int]:
 
 
 def score(c: dict[str, int]) -> int:
+    """La nota: 100 menos lo que quitan los avisos."""
     return 100 - sum(losses(c))
 
 
 def word(note: int) -> str:
+    """La nota en palabras."""
     return "Muy bien" if note >= 90 else "Bien" if note >= 70 else "Mejorable" if note >= 40 else "Necesita atención"
 
 
 def point(c: dict[str, int], when: str, updated: bool = False) -> dict:
+    """Lo que se guarda de cada búsqueda para dibujar la evolución."""
     return {"when": when, "note": score(c), "urgent": c[URGENTE], "review": c[REVISAR], "updated": updated}
 
 

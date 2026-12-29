@@ -13,6 +13,7 @@ import sys
 import time
 from pathlib import Path
 
+from .externos import system
 from .rules import EN_SU_SITIO, REVISAR, URGENTE
 from .scanner import Finding, scan_text
 
@@ -34,6 +35,7 @@ DEBUG_FLAG = re.compile(r"--remote-debugging-(?:port|pipe)")
 
 
 def _json(path: Path) -> dict:
+    """Un archivo JSON, o vacío si falta o está dañado."""
     try:
         data = json.loads(path.read_text("utf-8"))
         return data if isinstance(data, dict) else {}
@@ -42,6 +44,7 @@ def _json(path: Path) -> dict:
 
 
 def _days(path: Path) -> float | None:
+    """Cuántos días hace que se usó un archivo."""
     try:
         return (time.time() - path.stat().st_mtime) / 86400
     except OSError:
@@ -49,11 +52,13 @@ def _days(path: Path) -> float | None:
 
 
 def _finding(area, path, rule, guide, severity, reason, names=(), note="", count=1) -> Finding:
+    """Atajo para crear un aviso sin número de línea."""
     return Finding(str(path), rule, guide, severity, area, count, [], list(names), note, reason)
 
 
 # --- navegadores --------------------------------------------------------------
 def _extension_name(info: dict, profile: Path, key: str) -> str:
+    """El nombre de una extensión. Muchas lo guardan traducido en otro archivo."""
     manifest = info.get("manifest") or {}
     name = str(manifest.get("name") or key)
     if name.startswith("__MSG_"):
@@ -94,6 +99,7 @@ def extensions(profile: Path) -> tuple[set[str], set[str]]:
 
 
 def chromium(area: str, browser: str, root: Path) -> list[Finding]:
+    """Sesiones, perfiles olvidados y extensiones de Chrome y los navegadores de su familia."""
     if not (root / "Local State").is_file():
         return []
     out, powerful, manual, open_, old = [], set(), set(), [], []
@@ -134,6 +140,7 @@ def chromium(area: str, browser: str, root: Path) -> list[Finding]:
 
 
 def firefox(area: str, root: Path) -> list[Finding]:
+    """Sesiones y perfiles olvidados de Firefox."""
     ages = {p.parent.name: _days(p) for p in root.glob("*/cookies.sqlite")}
     if not ages:
         return []
@@ -150,6 +157,7 @@ def firefox(area: str, root: Path) -> list[Finding]:
 
 
 def shortcuts(area: str, folders: list[Path]) -> list[Finding]:
+    """Accesos directos que abren el navegador en modo de depuración: así, otro programa puede manejarlo."""
     out = []
     for folder in folders:
         for link in folder.rglob("*.lnk") if folder.is_dir() else ():
@@ -166,6 +174,7 @@ def shortcuts(area: str, folders: list[Path]) -> list[Finding]:
 
 # --- programas ----------------------------------------------------------------
 def programs(area: str, roaming: Path, local: Path) -> list[Finding]:
+    """Programas que guardan contraseñas mal protegidas."""
     out = []
     for file in sorted(roaming.glob("DBeaverData/workspace*/*/.dbeaver/credentials-config.json")):
         out.append(_finding(area, file, "dbeaver", "weak_store", REVISAR,
@@ -250,6 +259,7 @@ def autorun(area: str, path: str, text: str) -> list[Finding]:
 
 
 def _registry(root: str, path: str, name: str):
+    """Un valor del registro de Windows, o nada si no está."""
     import winreg
     try:
         with winreg.OpenKey(getattr(winreg, root), path, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
@@ -261,7 +271,7 @@ def _registry(root: str, path: str, name: str):
 def disk_protection(drive: str) -> str:
     """Lo mismo que enseña el Explorador. No hace falta ser administrador."""
     order = f"(New-Object -ComObject Shell.Application).NameSpace('{drive}').Self.ExtendedProperty('System.Volume.BitLockerProtection')"
-    exe = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), r"System32\WindowsPowerShell\v1.0\powershell.exe")
+    exe = system(r"WindowsPowerShell\v1.0\powershell.exe")
     try:
         done = subprocess.run([exe, "-NoProfile", "-NonInteractive", "-Command", order], capture_output=True, timeout=20,
                               stdin=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
@@ -271,6 +281,7 @@ def disk_protection(drive: str) -> str:
 
 
 def windows(area: str, read=_registry, disk=disk_protection) -> list[Finding]:
+    """Protecciones de Windows apagadas y disco sin cifrar."""
     out = []
     if read("HKEY_LOCAL_MACHINE", r"SYSTEM\CurrentControlSet\Control\Terminal Server", "fDenyTSConnections") == 0:
         out.append(_finding(area, "Escritorio remoto de Windows", "remote_desktop", "remote_desktop", REVISAR,
@@ -316,6 +327,7 @@ def sessions(area: str, roaming: Path, local: Path) -> list[Finding]:
 
 
 def winscp(area: str) -> list[Finding]:
+    """Sesiones de WinSCP con la contraseña guardada. Solo se leen sus nombres."""
     import winreg
     base = r"Software\Martin Prikryl\WinSCP 2\Sessions"
     names = []
@@ -334,6 +346,7 @@ def winscp(area: str) -> list[Finding]:
 
 # --- Windows ------------------------------------------------------------------
 def autologon(area: str) -> list[Finding]:
+    """¿Entra Windows solo, con la contraseña escrita en el registro?"""
     import winreg
     try:
         with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", 0,
@@ -348,6 +361,7 @@ def autologon(area: str) -> list[Finding]:
 
 
 def unattend(area: str, windows: Path) -> list[Finding]:
+    """Contraseñas que dejó en Windows una instalación automática."""
     out = []
     for name in ("Panther/Unattend.xml", "Panther/Unattend/Unattend.xml", "System32/Sysprep/unattend.xml"):
         try:
@@ -382,6 +396,7 @@ def ports(area: str, listing: str) -> list[Finding]:
 
 
 def shares(area: str) -> list[Finding]:
+    """Carpetas compartidas en la red."""
     import winreg
     names = []
     try:
@@ -395,6 +410,7 @@ def shares(area: str) -> list[Finding]:
 
 
 def audit(area: str) -> list[Finding]:
+    """Todo lo de este archivo, sobre el PC de verdad."""
     if sys.platform != "win32":
         return []
     local, roaming = Path(os.environ.get("LOCALAPPDATA", "")), Path(os.environ.get("APPDATA", ""))
@@ -410,7 +426,7 @@ def audit(area: str) -> list[Finding]:
     out += windows(area) + sessions(area, roaming, local)
     out += unattend(area, Path(os.environ.get("SystemRoot", r"C:\Windows")))
     try:
-        listing = subprocess.run(["netstat", "-an"], capture_output=True, timeout=15, creationflags=subprocess.CREATE_NO_WINDOW)
+        listing = subprocess.run([system("netstat.exe"), "-an"], capture_output=True, timeout=15, creationflags=subprocess.CREATE_NO_WINDOW)
         out += ports(area, listing.stdout.decode("ascii", "ignore"))
     except (OSError, subprocess.SubprocessError):
         pass

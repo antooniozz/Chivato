@@ -13,7 +13,6 @@ import json
 import math
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -22,6 +21,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .externos import in_path
 from .fuentes import has_value, secrets
 from .rules import GUIDES, reason
 from .scanner import Finding, scan_text
@@ -72,6 +72,7 @@ class Failed(Exception):
 
 @dataclass
 class Answer:
+    """Lo que ha contestado Claude: un resumen y una opinión de cada aviso."""
     summary: str
     opinions: dict[str, dict] = field(default_factory=dict)  # id del aviso -> opinion, motivo, solucion
 
@@ -80,7 +81,7 @@ class Answer:
 def program() -> str | None:
     """Dónde está Claude. En Windows solo vale el .exe: a un .cmd no se le pueden pasar textos con seguridad."""
     home, exe = Path.home(), "claude.exe" if sys.platform == "win32" else "claude"
-    places = [shutil.which(exe), home / ".local" / "bin" / exe]
+    places = [in_path(exe), home / ".local" / "bin" / exe]
     if sys.platform == "win32" and os.environ.get("APPDATA"):
         places.append(Path(os.environ["APPDATA"], "npm", "node_modules", "@anthropic-ai", "claude-code", "bin", exe))
     return next((str(p) for p in places if p and Path(p).is_file()), None)
@@ -92,6 +93,7 @@ def _clean_environment() -> dict[str, str]:
 
 
 def state() -> str:
+    """¿Está Claude instalado y con la sesión abierta?"""
     exe = program()
     if not exe:
         return MISSING
@@ -193,11 +195,13 @@ def message(findings: list[Finding]) -> str:
 
 # --- la consulta -------------------------------------------------------------
 def command(exe: str) -> list[str]:
+    """La orden que abre Claude sin herramientas, sin ajustes de la persona y sin guardar la conversación."""
     return [exe, "-p", "--model", "sonnet", "--safe-mode", "--tools", "", "--strict-mcp-config", "--disable-slash-commands", "--no-chrome",
             "--no-session-persistence", "--output-format", "json", "--json-schema", json.dumps(SCHEMA), "--system-prompt", ORDERS]
 
 
 def _run(args: list[str], text: str, cancel: threading.Event) -> bytes:
+    """Abre Claude, le pasa el texto y espera la respuesta. Se puede cancelar."""
     with tempfile.TemporaryDirectory(prefix="chivato-") as empty:  # una carpeta vacía: no hay nada del PC alrededor
         try:
             job = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=empty,
@@ -221,11 +225,13 @@ def _run(args: list[str], text: str, cancel: threading.Event) -> bytes:
 
 
 def stop() -> None:
+    """Corta las consultas en marcha al cerrar la ventana."""
     for job in list(_jobs):
         job.kill()
 
 
 def _explain(text: str) -> str:
+    """Traduce el error de Claude a una frase que diga qué hacer."""
     low = text.lower()
     if "login" in low or "logged" in low or "auth" in low:
         return "La sesión de Claude ha caducado. Vuelve a iniciarla y prueba otra vez."
@@ -235,6 +241,7 @@ def _explain(text: str) -> str:
 
 
 def read(raw: bytes, findings: list[Finding]) -> Answer:
+    """Comprueba la respuesta antes de usarla: también se trata como algo que puede venir mal."""
     try:
         answer = json.loads(raw)
         failed, text = answer.get("is_error"), str(answer.get("result") or "")
@@ -257,6 +264,7 @@ def read(raw: bytes, findings: list[Finding]) -> Answer:
 
 
 def ask(findings: list[Finding], cancel: threading.Event, run=_run) -> Answer:
+    """La consulta completa, de los avisos a las opiniones."""
     exe = program()
     if not exe:
         raise Failed("No encuentro Claude en este PC.")

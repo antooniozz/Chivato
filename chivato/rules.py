@@ -12,6 +12,7 @@ URGENTE, REVISAR, EN_SU_SITIO = "urgente", "revisar", "en_su_sitio"
 
 @dataclass(frozen=True)
 class Guide:
+    """La explicación de un tipo de problema: qué es, qué puede pasar y qué hacer, paso a paso."""
     title: str
     what: str
     risk: str
@@ -20,6 +21,7 @@ class Guide:
 
 @dataclass(frozen=True)
 class Rule:
+    """Una clave que se reconoce por su formato."""
     id: str
     severity: str
     guide: str
@@ -355,6 +357,7 @@ _E = r"(?![A-Za-z0-9_])"
 
 
 def _r(id, severity, guide, pattern, *keywords, group=0, history_only=False):
+    """Atajo para escribir las reglas de la tabla en pocas líneas."""
     return Rule(id, severity, guide, re.compile(pattern), keywords, group, history_only)
 
 
@@ -515,15 +518,18 @@ CONFIG, CODE, PROSE = "config", "code", "prose"
 
 
 def entropy(value: str) -> float:
+    """Lo desordenado que está un texto. Las claves hechas al azar dan un número alto; las palabras, bajo."""
     n = len(value)
     return -sum(c / n * math.log2(c / n) for c in (value.count(ch) for ch in set(value))) if n else 0.0
 
 
 def is_placeholder(value: str) -> bool:
+    """¿Es un ejemplo o una referencia a otra variable, en vez de una clave de verdad?"""
     return bool(_PLACEHOLDER.search(value) or _REFERENCE.search(value))
 
 
 def is_trivial(value: str) -> bool:
+    """¿Es un valor que no protege nada, como «true» o «none»?"""
     return bool(_TRIVIAL.match(value))
 
 
@@ -616,4 +622,5 @@ REASONS = {
 
 
 def reason(rule: str) -> str:
+    """Por qué se avisa, para enseñarlo junto al aviso."""
     return REASONS.get(rule, "El texto tiene el formato exacto de las claves de este servicio.")

@@ -40,6 +40,7 @@ ol{margin:4px 0;padding-left:24px}li{margin:4px 0}
 
 
 def where(f) -> str:
+    """El sitio del aviso con sus líneas, en una frase."""
     text = f.shown or f.path
     if f.lines:
         text += (" · línea " if len(f.lines) == 1 else " · líneas ") + ", ".join(map(str, f.lines))
@@ -49,6 +50,7 @@ def where(f) -> str:
 
 
 def export(store: Store) -> dict:
+    """Los avisos como datos, para guardarlos en JSON."""
     last = store.last
     new = set(last["new"])
     findings = store.united()
@@ -77,10 +79,12 @@ def export(store: Store) -> dict:
 
 
 def export_text(store: Store) -> str:
+    """El JSON, listo para escribir en un archivo."""
     return json.dumps(export(store), ensure_ascii=False, indent=2)
 
 
 def _article(f) -> str:
+    """Un aviso en HTML. Todo lo que viene del PC va escapado."""
     name, place = describe(f)
     names = f"<p>Nombre: {escape(', '.join(f.names))}</p>" if f.names else ""
     note = f"<p><b>{escape(f.note)}</b></p>" if f.note else ""
@@ -91,6 +95,7 @@ def _article(f) -> str:
 
 
 def write_report(store: Store) -> Path:
+    """Escribe el informe en la carpeta de Chivato y devuelve dónde está."""
     findings, last = store.united(), store.last
     total = counts(findings)
     face = base64.b64encode((IMG / f"{'aviso' if total[URGENTE] else 'contento'}-144.png").read_bytes()).decode()
