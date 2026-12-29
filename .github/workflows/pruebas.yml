@@ -1,0 +1,20 @@
+name: Pruebas
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  pruebas:
+    runs-on: windows-latest  # Chivato es para Windows: aquí se prueban también el registro, la papelera y la ventana
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install ruff
+      - run: ruff check --select F .
+      - run: python -X utf8 -m unittest discover tests

@@ -14,7 +14,6 @@ import stat
 import subprocess
 import sys
 import threading
-import time
 from array import array
 from bisect import bisect
 from dataclasses import asdict, dataclass, field
@@ -488,7 +487,7 @@ class Worker:
             out.files += 1
             try:
                 self._file(path, info, task.area, out)
-            except OSError:
+            except (OSError, RecursionError, MemoryError):  # hecho a propósito para estorbar: no puede parar la búsqueda entera
                 out.unreadable.append(path.lower())
 
     def _file(self, path: str, info: tuple | None, area: str, out: Batch) -> None:
@@ -612,12 +611,12 @@ class Worker:
         for lock in task.files:
             try:
                 places.append((lock, paquetes.read_lock(lock)))
-            except (OSError, ValueError, AttributeError, TypeError):  # a medio escribir o con otro formato
+            except (OSError, ValueError, AttributeError, TypeError, RecursionError):  # a medio escribir o con otro formato
                 out.unreadable.append(lock.lower())
         if not task.files:
             try:
                 places = paquetes.read_store(task.folder)
-            except (OSError, ValueError, AttributeError, TypeError):
+            except (OSError, ValueError, AttributeError, TypeError, RecursionError):
                 out.unreadable.append(task.folder.lower())
         for path, found in places:
             out.packages += len(found)
@@ -780,7 +779,7 @@ class Scanner:
                     batch = out.get(timeout=.3)
                 except queue.Empty:
                     if self.processes and not all(p.is_alive() for p in crew):
-                        raise RuntimeError("un proceso de búsqueda se ha cerrado")
+                        raise RuntimeError("un proceso de búsqueda se ha cerrado") from None
                     continue
                 busy -= 1
                 if batch.error:

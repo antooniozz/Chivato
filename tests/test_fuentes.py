@@ -2,7 +2,6 @@
 
 import gzip
 import io
-import json
 import os
 import struct
 import subprocess
@@ -16,10 +15,10 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from chivato import contenido, historial, papelera
+from chivato import contenido, historial, scanner
 from chivato.pista import hints
 from chivato.report import export_text, write_report
-from chivato.rules import EN_SU_SITIO, REVISAR, URGENTE
+from chivato.rules import URGENTE
 from chivato.scanner import Area, Scanner, scan_text
 from chivato.store import Store
 
@@ -204,6 +203,12 @@ class Containers(Case):
 
     def test_broken_and_huge_files_do_no_harm(self):
         self.put("roto.zip", b"PK\x03\x04basura")
+        damaged = io.BytesIO()
+        with zipfile.ZipFile(damaged, "w", zipfile.ZIP_LZMA) as z:
+            z.writestr("a.txt", "hola " * 5000)
+        data = bytearray(damaged.getvalue())
+        data[45:90] = bytes(b ^ 0x5A for b in data[45:90])
+        self.put("lzma.zip", bytes(data))
         self.put("roto.tar.gz", b"\x1f\x8bbasura")
         self.put("roto.docx", b"nada")
         self.zip("bomba.zip", {f"{n}.txt": "0" * 4_000_000 for n in range(40)})
@@ -211,6 +216,20 @@ class Containers(Case):
             read = sum(len(t) for _, t in contenido.texts(str(self.files / "bomba.zip"), ".zip", lambda n: True, bytes.decode))
         self.assertLess(read, 9_000_001)
         self.assertEqual([], self.scan().findings)
+
+    def test_one_bad_file_does_not_stop_the_search(self):
+        self.put("a.txt", GITHUB)
+        self.put("b.txt", "mal")
+        real = scanner.scan_text
+
+        def fails(text, *args):
+            if text == "mal":
+                raise RecursionError
+            return real(text, *args)
+        with mock.patch.object(scanner, "scan_text", fails):
+            result = self.scan()
+        self.assertEqual(["github"], [f.rule for f in result.findings])
+        self.assertEqual({str(self.files / "b.txt").lower()}, result.unreadable)
 
 
 class Settings(Case):

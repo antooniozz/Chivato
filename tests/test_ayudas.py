@@ -15,7 +15,7 @@ from chivato import cebo, emergencia, filtraciones, ia, nota, repetidas
 from chivato.report import export, write_report
 from chivato.rules import EN_SU_SITIO, REVISAR, URGENTE
 from chivato.scanner import Area, Finding, Result, Scanner
-from chivato.store import Store, counts
+from chivato.store import Store
 
 # Partidas para que nadie las confunda con claves reales.
 ONE, TWO = "ghp_" + "Zk4mWq8LrT2vNx6PbY9sHd3FgJ7cQa5eRu1K", "ghp_" + "Bv7nXc3MzQ9wLk5TjR2yHf8GdS4pUa6eWi1N"

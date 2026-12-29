@@ -4,6 +4,10 @@ param([switch]$Quitar, [string]$Clave = 'Environment')
 $ErrorActionPreference = 'Stop'
 $bin = Join-Path $PSScriptRoot 'bin'
 if (-not $Quitar -and -not (Get-Command pythonw -ErrorAction SilentlyContinue)) { throw 'Falta Python 3.12 o superior.' }
+if (-not $Quitar) {
+    python -c 'import sys; sys.exit(sys.version_info < (3, 12))'
+    if ($LASTEXITCODE) { throw 'Tu Python es antiguo: hace falta la versión 3.12 o superior.' }
+}
 
 $reg = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($Clave)
 # Sin expandir, para conservar entradas como %USERPROFILE%\...

@@ -10,7 +10,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import contenido, papelera, rules
+from . import papelera
 from .fuentes import extension, has_value, secrets
 from .rules import EN_SU_SITIO
 from .scanner import CODE_EXT, EXPECTED, MAX_BYTES, Finding, _file_findings, is_history, scan_text

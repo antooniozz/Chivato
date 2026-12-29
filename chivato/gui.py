@@ -17,7 +17,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
 from . import scanner
-from . import arreglar, cebo, comprobar, emergencia, filtraciones, freno, ia, nota, papelera, paquetes, repetidas, vigilar
+from . import arreglar, cebo, comprobar, emergencia, filtraciones, freno, ia, nota, paquetes, repetidas, vigilar
 from .lista import CLOSED, ICONS, AlertList
 from .pista import has_hint, hints, mask
 from .report import export_text, where, write_report

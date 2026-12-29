@@ -403,7 +403,7 @@ class Window(unittest.TestCase):
             self.wait(lambda: self.app.store.last is not None)
             self.app.show_detail(f)
             self.assertLessEqual({"Borrar archivo", "¿Sigue activa?", "Anular en GitHub"}, set(self.buttons()))
-            with mock.patch.object(gui, "messagebox") as box, mock.patch.object(gui.papelera, "folders", lambda: []):
+            with mock.patch.object(gui, "messagebox") as box, mock.patch("chivato.papelera.folders", lambda: []):
                 box.askyesno.return_value = False
                 self.buttons()["Borrar archivo"].invoke()
                 self.buttons()["¿Sigue activa?"].invoke()

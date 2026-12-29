@@ -1,5 +1,13 @@
 # Chivato
 
+[![Pruebas](https://github.com/antooniozz/Chivato/actions/workflows/pruebas.yml/badge.svg)](https://github.com/antooniozz/Chivato/actions/workflows/pruebas.yml)
+![Python 3.12 o superior](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)
+![Windows 10 y 11](https://img.shields.io/badge/Windows-10%20y%2011-0078D4)
+![Sin dependencias](https://img.shields.io/badge/dependencias-0-1a6b45)
+
+*A Windows desktop app that finds leaked passwords and API keys on your PC, explains them in plain Spanish and helps you fix them. Pure Python, no
+dependencies.*
+
 Delata las contraseñas y claves que se han quedado olvidadas en tu PC, te explica qué son y te ayuda a arreglarlo,
 aunque no sepas nada de seguridad.
 
@@ -34,7 +42,8 @@ Funciona en Windows 10 y 11. Necesita Python 3.12 o superior y no usa ninguna li
 de los proyectos hace falta tener Git; sin él, el resto funciona igual y Chivato te avisa.
 
 ```powershell
-cd C:\ruta\a\Chivato
+git clone https://github.com/antooniozz/Chivato.git
+cd Chivato
 .\instalar.ps1
 ```
 
@@ -203,6 +212,7 @@ Chivato ha parado este guardado: parece que lleva claves.
   reciente de Git.
 - **La revisión semanal** no empieza si el portátil va con batería ni enciende Ubuntu si está apagado.
 - **No desinstala** paquetes ni extensiones, ni busca los que tienen fallos de seguridad sin ser maliciosos.
+- **Archivos dañados:** los salta y los cuenta como «sin mirar».
 - **Puede equivocarse.** Que no encuentre nada no garantiza que no haya nada, y algún aviso puede ser un ejemplo.
 
 ## Privacidad
@@ -250,7 +260,7 @@ denuncia, por eso estos avisos salen como «Por revisar». Conviene actualizar l
 
 ## Cómo está hecho
 
-Python y Tkinter, sin dependencias.
+Python y Tkinter, sin dependencias. Las decisiones de diseño y de qué se protege están en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
 
 | Archivo | Para qué |
 | --- | --- |
@@ -274,4 +284,4 @@ Python y Tkinter, sin dependencias.
 python -m unittest discover tests
 ```
 
-Usan archivos, claves y listas inventados en carpetas temporales. No usan internet ni tocan tu papelera o tus archivos.
+Son 148 y se pasan solas en GitHub, en Windows, con cada cambio. Usan archivos, claves y listas inventados en carpetas temporales. No usan internet ni tocan tu papelera o tus archivos.

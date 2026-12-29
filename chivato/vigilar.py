@@ -166,7 +166,7 @@ class Notice(tk.Tk):
 
     def __init__(self, found: list[Finding]):
         super().__init__()
-        from .theme import BG, CARD, FONT, LEVELS, LINE, MUTED, TEXT, Theme
+        from .theme import BG, FONT, LEVELS, LINE, MUTED, TEXT, Theme
         self.withdraw()
         self.overrideredirect(True)
         self.open_app = False

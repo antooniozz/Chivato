@@ -2,6 +2,7 @@
 
 import gzip
 import html
+import lzma
 import re
 import tarfile
 import zipfile
@@ -12,7 +13,7 @@ CONTAINERS = OFFICE | {".zip", ".tar", ".tgz", ".gz"}
 # Un ZIP malicioso de unos KB puede ocupar gigas al abrirlo: de ahí los topes.
 MAX_FILE, MAX_MEMBER, MAX_TOTAL, MAX_MEMBERS = 60 * 1024 * 1024, 5 * 1024 * 1024, 60 * 1024 * 1024, 5000
 BROKEN = (zipfile.BadZipFile, tarfile.TarError, zlib.error, EOFError, NotImplementedError, RuntimeError, ValueError, KeyError,
-          gzip.BadGzipFile)
+          gzip.BadGzipFile, lzma.LZMAError)
 _OFFICE_TEXT = re.compile(r"^(?:word/(?:document|comments|footnotes|header\d*|footer\d*)\.xml|xl/(?:sharedStrings|comments\d*)\.xml|"
                           r"ppt/(?:slides|notesSlides)/[^/]+\.xml|content\.xml)$")
 _END = re.compile(r"</(?:w:p|a:p|si|text:p|text:h)>|<(?:w:br|w:cr|text:line-break)\b[^>]*>")
