@@ -260,7 +260,19 @@ denuncia, por eso estos avisos salen como «Por revisar». Conviene actualizar l
 
 ## Cómo está hecho
 
-Python y Tkinter, sin dependencias. Las decisiones de diseño y de qué se protege están en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
+- **Sin librerías externas:** un programa que lee tus claves no debería pedirte que te fíes de otros veinte.
+- **Las claves no se guardan,** ni cifradas. Se vuelven a leer del archivo solo cuando hacen falta.
+- **Rápido sin molestar:** reparte la búsqueda en hasta 4 procesos de baja prioridad que se pueden cancelar al momento.
+- **Preparado para archivos con trampa:** ZIP gigantes, archivos dañados o repositorios manipulados no detienen la búsqueda.
+
+| Parte | Herramientas |
+| --- | --- |
+| Programa | Python, Tkinter, multiproceso |
+| Sistema | Windows, PowerShell, Git |
+| Datos | Listas públicas de paquetes peligrosos de OSV y OpenSSF |
+| Pruebas | unittest, Ruff, GitHub Actions |
+
+Las decisiones de diseño y de qué se protege están en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md).
 
 | Archivo | Para qué |
 | --- | --- |
