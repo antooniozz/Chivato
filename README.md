@@ -285,3 +285,7 @@ python -m unittest discover tests
 ```
 
 Son 148 y se pasan solas en GitHub, en Windows, con cada cambio. Usan archivos, claves y listas inventados en carpetas temporales. No usan internet ni tocan tu papelera o tus archivos.
+
+## Licencia
+
+[MIT](LICENSE): puedes usarlo, modificarlo y compartirlo, también en el trabajo, si mantienes el aviso de autoría.
