@@ -8,8 +8,8 @@
 *A Windows desktop app that finds leaked passwords and API keys on your PC, explains them in plain Spanish and helps you fix them. Pure Python, no
 dependencies.*
 
-Encuentra las contraseñas y claves que se han quedado olvidadas en tu PC, te explica qué son y te ayuda a arreglarlo, aunque no sepas nada
-de seguridad.
+Casi todos tenemos alguna contraseña olvidada en el PC: en el `.env` de un proyecto viejo, en el historial de la terminal o en una versión antigua
+guardada en Git. Chivato las busca, te cuenta qué ha encontrado y te ayuda a arreglarlo. No hace falta saber de seguridad para usarlo.
 
 <p align="center"><img src="docs/img/inicio.png" width="360" alt="Pantalla inicial con el pájaro, el resumen de la última búsqueda y el botón Comenzar"></p>
 
@@ -21,20 +21,20 @@ de seguridad.
 | --- | --- | --- |
 | ![Nota de 84 sobre 100, con la evolución de las últimas búsquedas y lo que quita puntos](docs/img/nota.png) | ![Formulario para buscar el correo y comprobar contraseñas](docs/img/filtraciones.png) | ![Plan ordenado con casillas para marcar lo que se va haciendo](docs/img/robo.png) |
 
-*Capturas con avisos y rutas inventados.*
+*Los avisos y las rutas de las capturas son inventados.*
 
 ## Instalar
 
-Hace falta Windows 10 u 11. No pide permisos de administrador.
+Funciona en Windows 10 y 11, y se instala sin permisos de administrador.
 
-1. Instala [Python 3.12 o superior](https://www.python.org/downloads/) y marca **Add python.exe to PATH**. Si ya lo tienes, sáltate este paso.
+1. Instala [Python 3.12 o superior](https://www.python.org/downloads/) y marca **Add python.exe to PATH**. Si ya lo tienes, pasa al siguiente.
 2. [Descarga Chivato](https://github.com/antooniozz/Chivato/archive/refs/heads/main.zip) y descomprime el ZIP en una carpeta que no vayas a borrar.
 3. Haz doble clic en **`instalar.cmd`**.
 
 Ya puedes abrir **Chivato** desde el menú Inicio, o escribir `chivato` en una terminal nueva.
 
-> Windows puede avisar de que `instalar.cmd` viene de internet. Es un archivo de texto: ábrelo con el Bloc de notas para ver lo que hace, igual que
-> `instalar.ps1`. Solo crea el acceso directo y añade la carpeta `bin` a tu PATH.
+> Puede que Windows te avise de que `instalar.cmd` viene de internet. Es normal desconfiar: tanto ese archivo como `instalar.ps1` son de texto y
+> puedes leerlos con el Bloc de notas antes de abrirlos. Lo que hacen es crear el acceso directo y añadir la carpeta `bin` a tu PATH.
 
 <details>
 <summary>Con Git, o sin instalar nada</summary>
@@ -49,14 +49,18 @@ Para probarlo sin instalarlo, desde la misma carpeta: `python -m chivato`.
 
 </details>
 
-**Actualizar:** `git pull` o, si usaste el ZIP, descarga el nuevo y descomprímelo encima.
-**Quitar:** `.\instalar.cmd -Quitar` y borra la carpeta. Quita también la protección automática. Lo que recuerda está en `%USERPROFILE%\.chivato`.
+Para actualizarlo haz `git pull` o, si usaste el ZIP, descarga el nuevo y descomprímelo encima.
+
+Para quitarlo, ejecuta `.\instalar.cmd -Quitar` y borra la carpeta. Eso también desactiva la protección automática. Lo que Chivato recuerda se queda
+en `%USERPROFILE%\.chivato`, por si quieres borrarlo también.
 
 ## Empezar
 
-1. Elige **Dónde miro**. Al principio está todo marcado menos Ubuntu, que tarda más.
-2. Pulsa **Comenzar**. Puedes seguir usando el PC, y los avisos van saliendo sin esperar al final.
-3. Empieza por los **urgentes**. Cada aviso dice qué es, qué puede pasar y qué hacer.
+1. En **Dónde miro** eliges las carpetas y programas. Al principio está todo marcado menos Ubuntu, que tarda más.
+2. Pulsa **Comenzar** y sigue con lo tuyo. Los avisos van saliendo según los encuentra.
+3. Mira primero los urgentes. Al abrir uno verás qué es, qué riesgo tiene y los pasos para arreglarlo.
+
+Hay tres tipos de aviso:
 
 | Grupo | Qué significa |
 | --- | --- |
@@ -64,44 +68,55 @@ Para probarlo sin instalarlo, desde la misma carpeta: `python -m chivato`.
 | **Por revisar** | Parece una clave, pero conviene que lo confirmes tú |
 | **En su sitio** | Está donde el programa la guarda. No hay que hacer nada |
 
-**Borrar no anula.** Si una clave ha estado a la vista, lo único seguro es anularla en su servicio y crear otra. Chivato te lleva a la página.
+Una cosa importante: borrar el archivo no anula la clave. Si ha estado a la vista, hay que anularla en su servicio y crear otra. Chivato te abre la
+página donde se hace.
 
 ## Qué hace
 
-- **Busca** en archivos, historial de Git, papelera, comprimidos, documentos de Office, terminal, conversaciones con asistentes de IA, navegadores,
-  ajustes de Windows y Ubuntu (WSL). Reconoce claves de más de 40 servicios.
-- **Arregla** contigo: borra el archivo, tapa la clave o cierra tus sesiones. Siempre aviso por aviso y después de preguntarte.
-- **Comprueba** si tu correo, tus contraseñas o tus claves aparecen en filtraciones conocidas, y si una clave sigue activa.
-- **Avisa** de paquetes de npm y Python y de extensiones de editores denunciados como maliciosos.
-- **Protege**, si lo activas: una revisión semanal, un freno que impide guardar claves en Git y una clave cebo que delata a los ladrones.
-- **Pide una segunda opinión** a Claude, sin enseñarle ninguna clave.
+Busca en tus archivos y en los sitios donde nadie mira: el historial de Git, la papelera, los ZIP, los documentos de Office, la terminal, los
+navegadores, las conversaciones con asistentes de IA y los ajustes de Windows. También entra en Ubuntu (WSL) si se lo pides. Reconoce las claves de más
+de 40 servicios.
 
-El detalle de cada cosa, con sus límites, está en la **[guía](docs/GUIA.md)**.
+Cuando encuentra algo puede borrar el archivo, tapar la clave o cerrar tus sesiones del navegador, pero siempre te pregunta antes, aviso por aviso.
+
+Además puedes:
+
+- Mirar si tu correo, tus contraseñas o tus claves salen en filtraciones conocidas, y si una clave sigue activa.
+- Saber si tienes instalado algún paquete de npm o Python, o alguna extensión del editor, denunciado como malicioso.
+- Activar una revisión semanal y un freno que para el `git commit` si lleva una clave.
+- Dejar una clave falsa como cebo. Si alguien la roba y la usa, te llega un correo.
+- Pedirle a Claude una segunda opinión sobre los avisos. No ve ninguna clave.
+
+Todo esto está explicado con más calma en la [guía](docs/GUIA.md).
 
 ## Privacidad
 
-- **No usa internet para buscar.** Solo se conecta si pulsas uno de estos botones:
-  - **¿Sigue activa?** envía esa clave únicamente a la web oficial de su servicio.
-  - **Descargar la lista** baja las denuncias públicas (unos 250 MB, que se quedan en unos 25). La comparación se hace en tu PC:
-    nadie se entera de qué tienes instalado.
-  - **Buscar** y **Comprobar**, en «Revisar mis filtraciones», como se explica en la [guía](docs/GUIA.md#revisar-mis-filtraciones).
-  - **Analizar**, en «Revisar con IA», envía a Claude la ficha de los avisos, sin claves.
-- **Anular en…** abre tu navegador sin enviar la clave.
-- **Nunca guarda una clave** ni la incluye en el informe o el JSON. Al abrir un aviso enseña solo unos pocos caracteres para
-  que la reconozcas, y únicamente en pantalla.
-- **Qué recuerda:** en `%USERPROFILE%\.chivato` quedan rutas, líneas, nombres de variables, tipos de aviso y huellas de los
-  archivos ya revisados. También tus notas anteriores, lo que opinó Claude, los pasos del plan y dónde está el cebo, sin la clave.
-  No compartas esa carpeta, el informe ni el JSON: dicen dónde están tus claves.
-- **No se fía de los proyectos que lee.** Un repositorio ajeno puede traer trampas en su configuración, así que Chivato no
-  usa órdenes de Git que ejecuten programas externos.
+Para buscar no usa internet. Solo se conecta cuando pulsas uno de estos botones:
+
+| Botón | Qué sale de tu PC |
+| --- | --- |
+| **¿Sigue activa?** | Esa clave, y solo hacia la web oficial de su servicio |
+| **Buscar** y **Comprobar**, en «Revisar mis filtraciones» | Tu correo o la huella de las claves. Está detallado en la [guía](docs/GUIA.md#revisar-mis-filtraciones) |
+| **Analizar**, en «Revisar con IA» | Una ficha de cada aviso para Claude, sin las claves |
+| **Paquetes maliciosos** | Nada. Descarga una lista pública (unos 250 MB, que se quedan en unos 25) y la compara en tu PC |
+
+**Anular en…** abre la página del servicio en tu navegador, sin enviarle la clave.
+
+Las claves que encuentra no se guardan en ningún sitio, tampoco en el informe ni en el JSON. Al abrir un aviso verás en pantalla unos pocos caracteres,
+lo justo para reconocerla.
+
+Sí recuerda dónde estaban. En `%USERPROFILE%\.chivato` guarda rutas, líneas, nombres de variables, tipos de aviso y huellas de los archivos ya
+revisados, además de tus notas anteriores, lo que opinó Claude, los pasos de la guía que has hecho y dónde está el cebo. No compartas esa carpeta, ni el
+informe, ni el JSON: son un mapa de tus claves.
 
 ## Límites
 
-- **No es un antivirus**, y que no encuentre nada no garantiza que no haya nada.
-- **No lee** PDF, imágenes, RAR, 7z, comprimidos con contraseña ni bases de datos.
-- **Puede equivocarse:** algún aviso puede ser un ejemplo inventado. Se descarta con **Está bien, no avisar**.
+Chivato no es un antivirus. Tampoco lee PDF, imágenes, RAR, 7z, comprimidos con contraseña ni bases de datos, así que si no encuentra nada no
+significa que no haya nada.
 
-La lista completa, en [Qué no hace](docs/GUIA.md#qué-no-hace).
+También se equivoca: a veces avisa de una clave que era un ejemplo. En ese caso pulsa **Está bien, no avisar** y no volverá a salir.
+
+La lista completa está en [Qué no hace](docs/GUIA.md#qué-no-hace).
 
 ## Si algo falla
 
@@ -112,15 +127,16 @@ La lista completa, en [Qué no hace](docs/GUIA.md#qué-no-hace).
 | Has movido la carpeta y ya no se abre | Haz doble clic otra vez en `instalar.cmd` |
 | No mira el historial de Git | Instala [Git](https://git-scm.com/download/win). Lo demás funciona sin él |
 
-Para otra cosa, [abre una incidencia](https://github.com/antooniozz/Chivato/issues). **No pegues nunca una clave ni el informe:** dicen dónde están tus
-secretos.
+Si es otra cosa, [abre una incidencia](https://github.com/antooniozz/Chivato/issues) y cuéntame qué ha pasado. No pegues nunca una clave ni el
+informe.
 
 ## Cómo está hecho
 
-- **Sin librerías externas:** un programa que lee tus claves no debería pedirte que te fíes de otros veinte.
-- **Las claves no se guardan,** ni cifradas. Se vuelven a leer del archivo solo cuando hacen falta.
-- **Rápido sin molestar:** reparte la búsqueda en hasta 4 procesos de baja prioridad que se pueden cancelar al momento.
-- **Preparado para archivos con trampa:** ZIP gigantes, archivos dañados o repositorios manipulados no detienen la búsqueda.
+Está escrito en Python y no usa ninguna librería externa. Un programa que lee tus claves ya pide bastante confianza como para tener que fiarte
+también de otros veinte.
+
+La búsqueda se reparte en hasta 4 procesos con la prioridad más baja, para que puedas seguir trabajando, y se puede cancelar en cualquier momento. Como
+lee archivos que pueden venir de cualquiera, está preparado para encontrarse ZIP gigantes, archivos dañados o repositorios manipulados.
 
 | Parte | Herramientas |
 | --- | --- |
@@ -129,7 +145,7 @@ secretos.
 | Datos | Listas públicas de paquetes peligrosos de OSV y OpenSSF |
 | Pruebas | unittest, Ruff, GitHub Actions |
 
-Las decisiones de diseño y de qué se protege están en [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md). Todo el código está comentado en español.
+En [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) cuento las decisiones de diseño y de qué se protege. El código está comentado en español.
 
 <details>
 <summary>Para qué sirve cada archivo</summary>
@@ -159,8 +175,8 @@ Las decisiones de diseño y de qué se protege están en [docs/ARQUITECTURA.md](
 python -m unittest discover tests
 ```
 
-Son 152 y se pasan solas en GitHub, en Windows, con cada cambio. Usan archivos, claves y listas inventados en carpetas temporales: no usan internet ni
-tocan tu papelera, tus archivos o tu configuración.
+Son 152 y GitHub las pasa en Windows con cada cambio. Trabajan con archivos y claves inventados en carpetas temporales, así que puedes ejecutarlas
+sin miedo: no usan internet ni tocan tu papelera, tus archivos o tu configuración.
 
 ## Licencia
 

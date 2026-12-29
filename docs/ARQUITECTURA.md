@@ -1,6 +1,6 @@
 # Cómo está hecho Chivato
 
-Python y Tkinter, sin ninguna librería externa. Un programa que lee tus claves no debería pedirte que te fíes también de otros veinte.
+Está hecho con Python y Tkinter, sin librerías externas, para que se pueda revisar entero.
 
 ## Recorrido de una búsqueda
 
@@ -24,7 +24,7 @@ flowchart LR
 
 | Decisión | Por qué |
 | --- | --- |
-| Las claves no se guardan, ni cifradas | Un archivo con todas las claves del PC sería el mejor premio para un ladrón |
+| Las claves no se guardan, ni cifradas | Un archivo con todas las claves del PC sería justo lo que busca un ladrón |
 | Las claves repetidas se comparan con un sello al azar, distinto en cada búsqueda | Permite agruparlas sin guardar nada que sirva para averiguarlas |
 | Solo `arreglar.py` borra o cambia archivos de la persona, y solo `comprobar.py` envía una clave entera | Lo delicado cabe en dos archivos cortos, fáciles de revisar |
 | Antes de borrar se vuelve a leer el archivo | Puede haber cambiado desde la búsqueda |
@@ -33,19 +33,20 @@ flowchart LR
 
 ## De qué se protege
 
-Chivato lee archivos que pueden venir de cualquiera, así que los trata como hostiles:
+Chivato lee archivos que pueden venir de cualquiera, así que no se fía de ninguno.
 
-- **Repositorios con trampa.** No usa órdenes de Git que ejecuten programas externos.
-- **Programas falsos.** Windows busca antes en la carpeta actual, y ahí podría haber un `git.exe` con trampa. `externos.py` da siempre la ruta completa.
-- **ZIP que ocupan gigas al abrirlos.** Hay topes por archivo y en total, y no se descomprime nada en el disco.
-- **Archivos dañados.** Se apuntan como «sin mirar» y la búsqueda sigue.
-- **Nombres de archivo que dan órdenes a la IA.** Claude se abre sin herramientas y en una carpeta vacía, y su respuesta solo se enseña.
-- **Redirecciones.** Al comprobar una clave no se siguen, para que no acabe en otro servidor.
-- **Informe HTML.** Todo el texto va escapado y el informe no puede cargar nada de internet.
+- Un repositorio puede traer trampas en su configuración. Por eso no usa órdenes de Git que ejecuten programas externos.
+- Windows busca los programas primero en la carpeta actual, y ahí podría haber un `git.exe` falso. `externos.py` da siempre la ruta completa.
+- Hay ZIP de pocos KB que ocupan gigas al abrirlos. Tienen topes por archivo y en total, y no se descomprime nada en el disco.
+- Si un archivo está dañado, se apunta como «sin mirar» y la búsqueda sigue.
+- El nombre de un archivo puede llevar órdenes para la IA. Claude se abre sin herramientas y en una carpeta vacía, y su respuesta solo se enseña.
+- Al comprobar una clave no se siguen redirecciones, para que no acabe en otro servidor.
+- En el informe HTML todo el texto va escapado, y la página no puede cargar nada de internet.
 
-**No protege** de un programa malicioso que ya esté funcionando con tu usuario: podría leer lo mismo que Chivato.
+De lo que no protege es de un programa malicioso que ya esté funcionando con tu usuario, porque podría leer lo mismo que Chivato.
 
 ## Añadir un tipo de clave
 
-Se añade una regla en `rules.py`, con las palabras fijas que se buscan antes de usar la expresión regular, y su explicación en `GUIDES`. Después, un caso
-que deba detectar y otro que no, en `tests/test_chivato.py`. Las claves de las pruebas son inventadas y se escriben por trozos.
+Escribe la regla en `rules.py`, con las palabras fijas que se buscan antes de usar la expresión regular, y su explicación en `GUIDES`. Luego añade a
+`tests/test_chivato.py` un caso que deba detectar y otro que no. Las claves de las pruebas son inventadas y se escriben por trozos, para que Chivato no
+se delate a sí mismo.

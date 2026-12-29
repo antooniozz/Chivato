@@ -1,6 +1,6 @@
 # Guía de Chivato
 
-Todo lo que hace, con detalle. Para instalarlo y empezar, mira el [README](../README.md).
+Aquí está el detalle de cada cosa. Si aún no lo has instalado, empieza por el [README](../README.md).
 
 - [Qué analiza](#qué-analiza)
 - [Qué puede arreglar](#qué-puede-arreglar)
@@ -54,7 +54,7 @@ Cada aviso cae en uno de estos grupos:
 
 ## Qué puede arreglar
 
-Siempre aviso por aviso y después de confirmarlo:
+Los arreglos van de uno en uno y siempre te pregunta antes:
 
 | Botón | Qué hace |
 | --- | --- |
@@ -67,28 +67,32 @@ Siempre aviso por aviso y después de confirmarlo:
 | **Ver la denuncia** | Abre la ficha pública del paquete malicioso |
 | **¿Sigue activa?** | Pregunta a GitHub, GitLab, Slack, OpenAI, Anthropic, Groq, Hugging Face, Stripe, SendGrid, npm o DigitalOcean si la clave aún funciona |
 
-Antes de tocar un archivo, Chivato lo lee otra vez: si la clave ya no está, no hace nada. No ofrece borrar código ni las
-claves que están en su sitio.
+Justo antes de tocar un archivo lo vuelve a leer, por si ha cambiado desde la búsqueda. Si la clave ya no está, lo deja como estaba. Para el código y
+las claves que están en su sitio no ofrece la opción de borrar.
 
-**Borrar no anula.** Si una clave ha estado a la vista, lo único seguro es anularla en su servicio y crear otra.
+Y recuerda que borrar no anula la clave. Si ha estado a la vista, anúlala en su servicio y crea otra.
 
 ## Claves repetidas
 
-Si la misma clave está en varios archivos, sale un solo aviso con los demás sitios enlazados. Se arreglan de uno en uno, pero la clave
-se anula una sola vez. Para saber que dos claves son iguales, cada búsqueda las marca con un sello al azar que se tira al terminar: en
-la memoria solo queda qué avisos van juntos.
+Es habitual tener la misma clave copiada en varios archivos. En ese caso sale un solo aviso con los demás sitios enlazados: los archivos se
+arreglan de uno en uno, pero la clave solo hay que anularla una vez.
+
+Para saber que dos claves son iguales sin guardarlas, cada búsqueda les pone un sello al azar que se tira al terminar. En la memoria queda qué avisos
+van juntos y nada más.
 
 ## Tu nota
 
-De 0 a 100, según los avisos que tengas. Los urgentes quitan hasta 70 puntos y los que hay que revisar, hasta 30. Los primeros pesan
-más que los siguientes, así que la nota se mueve aunque haya muchos. Guarda las últimas 60 búsquedas para enseñarte la evolución, y sube en
-cuanto arreglas algo. Descartar un aviso también la sube, porque dices que está bien.
+Va de 0 a 100. Los avisos urgentes quitan hasta 70 puntos y los que hay que revisar, hasta 30. Los primeros pesan más que los siguientes, para que
+la nota se mueva aunque tengas muchos.
 
-Es un resumen de lo que ve Chivato, no una garantía. Tras una mejora de sus filtros no compara con la vez anterior.
+Sube en cuanto arreglas algo, y también si descartas un aviso, porque le estás diciendo que está bien. Guarda las últimas 60 búsquedas para que veas la
+evolución. Cuando mejoran los filtros no compara con la vez anterior, porque no sería justo.
+
+Tómala como un resumen de lo que Chivato ha visto. Un 100 no garantiza que estés a salvo.
 
 ## Revisar mis filtraciones
 
-Dice si tus datos están en filtraciones conocidas. Solo se conecta cuando pulsas el botón:
+Sirve para saber si tus datos han salido en alguna filtración conocida. Solo se conecta cuando pulsas el botón:
 
 | Qué buscas | Quién responde | Qué sale de tu PC |
 | --- | --- | --- |
@@ -97,46 +101,49 @@ Dice si tus datos están en filtraciones conocidas. Solo se conecta cuando pulsa
 | Las contraseñas de tus avisos, hasta 100 a la vez | Have I Been Pwned | Lo mismo, por cada una |
 | Las claves de programas de tus avisos, hasta 100 a la vez | [GitGuardian](https://www.gitguardian.com/hasmysecretleaked), que vigila lo que se publica en GitHub | Su huella |
 
-- Ni lo que escribes ni los resultados se guardan.
-- A GitGuardian solo van claves largas y al azar, de cuya huella no se puede sacar la clave. Si una se parece a una contraseña pensada por una
-  persona, no se envía. Tampoco las frases de carteras. Si la clave está publicada, se enlaza el sitio cuando GitGuardian lo dice.
-- GitGuardian pone un límite de consultas al día. **¿Sigue activa?** te dice además si la clave aún funciona.
-- Si no aparece nada, no es una garantía: hay filtraciones que nadie ha publicado.
-- XposedOrNot es gratis para uso personal y permite 25 búsquedas por hora.
+No se guarda lo que escribes ni lo que contestan.
 
-**Guía para hackeos.** Un plan ordenado para cuando los nervios no dejan pensar: desconectar, proteger el correo, llamar al banco, anular claves, cerrar
-sesiones, limpiar el PC y denunciar. Añade un paso por cada servicio del que haya encontrado claves, con su enlace, y recuerda por
-dónde vas. Los teléfonos y organismos son los de España.
+A GitGuardian solo se envían claves largas y al azar, porque de su huella no se puede sacar la clave. Si una parece pensada por una persona, no va, y
+las frases de carteras tampoco. Cuando la clave está publicada y GitGuardian dice dónde, sale el enlace.
+
+Los dos servicios tienen límites: XposedOrNot permite 25 búsquedas por hora y es gratis para uso personal, y GitGuardian pone un tope diario. Si no
+aparece nada es buena señal, pero hay filtraciones que nadie ha publicado.
+
+En la misma pantalla está la **guía para hackeos**, para cuando ya ha pasado algo y cuesta pensar con calma. Es una lista en orden: desconectar el PC,
+proteger el correo, llamar al banco y así hasta poner la denuncia. Añade un paso por cada servicio del que haya encontrado claves y recuerda por dónde
+vas. Los teléfonos y organismos son los de España.
 
 ## Revisar con IA
 
 <img src="img/ia.png" width="300" alt="Opinión de Claude: por dónde empezar y qué hacer con cada aviso">
 
-Claude da una segunda opinión: qué avisos hay que arreglar, cuáles parecen falsa alarma, cuáles están bien donde están y por dónde empezar.
-Usa el programa Claude Code y la sesión que ya tengas en el PC. Si falta alguno de los dos, la pantalla explica cómo ponerlo.
+Claude repasa los avisos y te dice cuáles hay que arreglar, cuáles parecen falsa alarma y por dónde empezar. Usa el programa Claude Code y la sesión
+que ya tengas abierta en el PC. Si te falta algo, la pantalla te explica cómo ponerlo.
 
-**Claude no ve ninguna clave:**
+Lo que recibe es una ficha de cada aviso con el tipo, la ruta, el nombre de la variable y cómo es la clave por fuera, por ejemplo «larga, parece hecha
+al azar». La clave no va, ni tampoco ninguna línea de tus archivos. Antes de enviar la ficha se tapa cualquier clave conocida que se hubiera colado, por
+ejemplo en el nombre de un archivo.
 
-- Recibe una ficha por aviso: tipo, ruta, nombre de la variable y cómo es la clave por fuera («larga, parece hecha al azar»). No va ninguna
-  línea de tus archivos, y antes de enviarla se tapa cualquier clave conocida que se hubiera colado, por ejemplo en el nombre de un archivo.
-- Se abre sin herramientas, en una carpeta vacía: no puede leer tu PC ni ejecutar nada.
-- Lleva la orden de no pedir las claves ni intentar adivinarlas.
-- **Ver lo que se envía** enseña el texto completo antes de mandarlo.
+Además se abre en una carpeta vacía y sin herramientas, así que no puede leer tu PC ni ejecutar nada, y lleva la orden de no pedir las claves ni intentar
+adivinarlas. Con **Ver lo que se envía** puedes leer el texto completo antes de mandarlo.
 
-Las rutas y los nombres de tus archivos sí llegan a Anthropic, con tu nombre de usuario tapado. Gasta un poco de tu límite de uso y mira
-hasta 40 avisos cada vez. Es una opinión y puede fallar: Chivato no cambia ni descarta nada por ella.
+Ten en cuenta que las rutas y los nombres de tus archivos sí llegan a Anthropic, con tu nombre de usuario tapado. Mira hasta 40 avisos cada vez y gasta un
+poco de tu límite de uso. Puede equivocarse, por eso Chivato no cambia ni descarta nada por su cuenta.
 
 ## Protección automática
 
-Está apagada hasta que la actives en **Protección automática**, y se quita desde el mismo sitio.
+Viene apagada. Se activa y se quita desde la pantalla del mismo nombre, y tiene tres partes.
 
-**Revisión semanal.** Los lunes a las 12:00, o cuando vuelvas a encender el PC, busca en los mismos sitios que la última vez.
-Solo avisa si hay algo nuevo, sin quitarte el teclado y sin salir encima de un juego o una presentación.
+### Revisión semanal
+
+Los lunes a las 12:00, o cuando vuelvas a encender el PC, busca en los mismos sitios que la última vez. Si no hay nada nuevo ni te enteras. Si lo hay,
+sale un aviso pequeño que no te quita el teclado y que espera si estás con un juego o una presentación.
 
 ![Aviso pequeño en la esquina con dos botones: ver los avisos o ahora no](img/aviso.png)
 
-**Freno en Git.** Antes de cada guardado (`git commit`) mira lo que va a entrar. Si hay una clave nueva, lo para y dice el archivo
-y la línea, sin enseñarla:
+### Freno en Git
+
+Cada vez que haces `git commit` mira lo que va a entrar. Si hay una clave nueva para el guardado y te dice en qué archivo y línea está, sin enseñarla:
 
 ```text
 Chivato ha parado este guardado: parece que lleva claves.
@@ -144,64 +151,71 @@ Chivato ha parado este guardado: parece que lleva claves.
   src/config.py, línea 12: Token de acceso
 ```
 
-- Si la clave es inventada, escribe `chivato: permitir` en un comentario de esa línea. Para saltártelo una vez: `git commit --no-verify`.
-- Funciona a la vez que los controles propios de cada proyecto y no cambia nada dentro de ellos.
-- Si Chivato falla o ya no está, el guardado sigue adelante.
-- Añade unas dos o tres décimas de segundo a un guardado normal.
+Si la clave es inventada, escribe `chivato: permitir` en un comentario de esa línea. Para saltártelo una sola vez, usa `git commit --no-verify`.
 
-**Clave cebo.** Una clave falsa de Amazon en un archivo que parece olvidado. Si alguien la copia y la usa, te llega un correo.
+Convive con los controles que ya tenga cada proyecto y no cambia nada dentro de ellos. Tarda unas dos o tres décimas de segundo. Si Chivato falla o lo
+has borrado, el guardado sigue adelante: es una ayuda, y no puede impedirte trabajar.
+
+### Clave cebo
+
+Es una clave falsa de Amazon metida en un archivo que parece olvidado. Si alguien la copia y la usa, te llega un correo.
 
 <img src="img/cebo.png" width="300" alt="Tres pasos para preparar una clave falsa">
 
-- La creas tú en [Canarytokens](https://docs.canarytokens.org/guide/aws-keys-token), un servicio gratuito de otra empresa, que es quien
-  vigila y te escribe. Chivato no se conecta ni ve tu correo.
-- Chivato la coloca sin tocar ningún archivo tuyo, no la cuenta como aviso y te dice si el archivo ha cambiado o ya no está.
-- Solo avisa si usan la clave: si alguien copia el archivo y no la prueba, no te enteras.
+La creas tú en [Canarytokens](https://docs.canarytokens.org/guide/aws-keys-token), un servicio gratuito de otra empresa, que es quien vigila y te
+escribe. Chivato no se conecta ni ve tu correo. Lo que hace es dejar la clave en un archivo nuevo, no contarla como aviso y decirte si alguien ha cambiado
+ese archivo o lo ha quitado.
+
+Solo salta si usan la clave. Si alguien copia el archivo y no la prueba, no te enterarás.
 
 ## Copiar y exportar
 
-Todo el texto se puede seleccionar con el ratón. El informe se abre en tu navegador, y el JSON incluye la gravedad, el
-motivo y la guía de cada aviso.
+Puedes seleccionar con el ratón cualquier texto de la ventana. También hay un informe que se abre en el navegador y un JSON con la gravedad, el motivo
+y la guía de cada aviso.
 
 ## Velocidad
 
-- Busca en procesos aparte (de 1 a 4, según el PC) con la prioridad más baja, para no frenar la ventana ni tus programas.
-- Busca textos fijos antes de usar expresiones regulares, que son mucho más lentas.
-- La siguiente vez no vuelve a leer los archivos ni las versiones de Git que estaban limpios y no han cambiado.
-- En Ubuntu usa el Git de Ubuntu: leer el historial de un proyecto de 766 versiones pasó de 28 a 3 segundos.
+La búsqueda va en procesos aparte, de 1 a 4 según el PC, con la prioridad más baja. Así no frena la ventana ni lo que estés haciendo.
+
+Lo que más ha acelerado es buscar textos fijos antes de usar expresiones regulares, que son mucho más lentas. También ayuda que la segunda vez se salte los
+archivos y las versiones de Git que estaban limpios y no han cambiado. En Ubuntu usa el Git de Ubuntu: con eso, leer el historial de un proyecto de 766
+versiones pasó de 28 a 3 segundos.
 
 | En un PC de desarrollo | Primera versión | Ahora |
 | --- | --- | --- |
 | 2.294 archivos de código | 10 s | 1,5 s |
 | 46 MB en 12 archivos grandes | 17 s | 3,9 s |
 
-Medido a la vez, con el PC ocupado en otras cosas y los archivos ya en la memoria del sistema. La primera búsqueda de un PC
-entero tarda más, sobre todo si hay muchos proyectos con historial.
+Las dos versiones se midieron a la vez, con el PC ocupado en otras cosas y los archivos ya en la memoria del sistema. La primera búsqueda de un PC
+entero tarda más, sobre todo si tienes muchos proyectos con historial.
 
 ## De dónde sale la lista
 
-[OSV](https://osv.dev) reúne las denuncias de paquetes de [OpenSSF](https://github.com/ossf/malicious-packages); las extensiones
-salen de las listas de Microsoft y [Open VSX](https://github.com/open-vsx/publish-extensions). A veces se equivocan y retiran una
-denuncia, por eso estos avisos salen como «Por revisar». Conviene actualizar la lista una vez al mes.
+Los paquetes salen de [OSV](https://osv.dev), que reúne las denuncias de [OpenSSF](https://github.com/ossf/malicious-packages). Las extensiones, de las
+listas de Microsoft y [Open VSX](https://github.com/open-vsx/publish-extensions). A veces se equivocan y retiran una denuncia, por eso estos avisos salen
+como «Por revisar». Conviene actualizar la lista una vez al mes.
 
 ## Qué no hace
 
-- **No lee** PDF, imágenes, RAR, 7z, comprimidos con contraseña, bases de datos (SQLite incluida) ni documentos antiguos de Office (`.doc`, `.xls`).
-- **No entra** en `AppData`, `Program Files`, `Windows` ni en carpetas de dependencias como `node_modules`, salvo los sitios
-  concretos de la tabla de arriba.
-- **Se salta** los archivos de más de 5 MB, los comprimidos de más de 60 MB y, en Git, las versiones de más de 2 MB. También
-  los que solo están en la nube, para no descargarlos.
-- **No avisa** de contraseñas genéricas dentro del código de pruebas, porque casi siempre son inventadas. Las claves con el
-  formato de un servicio sí salen.
-- **No abre** las contraseñas ni las cookies de tu navegador. Mira si existen, cuándo se usaron y qué extensiones hay.
-- **No limpia el historial de Git.** Reescribirlo afecta a todo el equipo, así que te explica cómo hacerlo.
-- **No quita extensiones, puertos ni ajustes** por su cuenta: te dice dónde se cambian y, en algunos, abre esa página de Windows.
-- **No revisa** los mensajes de los commits, los repositorios que no están en tu PC ni los servicios en la nube.
-- **No es un antivirus:** no analiza lo que hacen los programas ni sabe si alguien ha copiado ya una clave. De los paquetes y
-  extensiones solo compara nombre y versión con las denuncias públicas, así que no ve los maliciosos que nadie ha denunciado.
-- **El freno no cubre** el Git de Ubuntu, los archivos de más de 2 MB ni las claves que ya estaban guardadas. Necesita una versión
-  reciente de Git.
-- **La revisión semanal** no empieza si el portátil va con batería ni enciende Ubuntu si está apagado.
-- **No desinstala** paquetes ni extensiones, ni busca los que tienen fallos de seguridad sin ser maliciosos.
-- **Archivos dañados:** los salta y los cuenta como «sin mirar».
-- **Puede equivocarse.** Que no encuentre nada no garantiza que no haya nada, y algún aviso puede ser un ejemplo.
+No es un antivirus. No mira lo que hacen los programas ni sabe si alguien ha copiado ya una clave. De los paquetes y extensiones compara el nombre y la
+versión con las denuncias públicas, así que se le escapan los maliciosos que nadie ha denunciado. Tampoco los desinstala, ni busca los que tienen fallos
+de seguridad sin ser maliciosos.
+
+Hay archivos que no abre:
+
+- PDF, imágenes, RAR, 7z, comprimidos con contraseña, bases de datos (SQLite incluida) y documentos antiguos de Office (`.doc`, `.xls`).
+- Archivos de más de 5 MB, comprimidos de más de 60 MB y, en Git, versiones de más de 2 MB.
+- Los que solo están en la nube, para no descargarlos.
+- Los dañados. Los cuenta como «sin mirar» y sigue.
+
+En `AppData`, `Program Files`, `Windows` y las carpetas de dependencias como `node_modules` solo mira los sitios concretos de la primera tabla. Las
+contraseñas y las cookies de tu navegador no las abre: comprueba si existen, cuándo se usaron y qué extensiones hay.
+
+En el código de pruebas no avisa de contraseñas genéricas, porque casi siempre son inventadas. Si tienen el formato de un servicio, sí.
+
+De Git no revisa los mensajes de los commits ni los repositorios que no estén en tu PC, y los servicios en la nube quedan fuera. Tampoco limpia el
+historial: reescribirlo afecta a todo el equipo, así que te explica cómo se hace. Con las extensiones, los puertos y los ajustes pasa algo parecido. Te
+dice dónde se cambian y a veces te abre esa página de Windows, pero no los toca.
+
+El freno necesita una versión reciente de Git. No cubre el Git de Ubuntu, los archivos de más de 2 MB ni las claves que ya estaban guardadas. La revisión
+semanal no empieza si el portátil va con batería, y si Ubuntu está apagado no lo enciende.
