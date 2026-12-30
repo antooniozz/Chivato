@@ -204,6 +204,8 @@ class Watch(Temp):
             self.skipTest("Windows no deja crear tareas aquí")
         try:
             self.assertTrue(vigilar.active(name))
+            with mock.patch.object(vigilar, "SCRIPT", self.root / "bin/vigilar.pyw"):
+                self.assertFalse(vigilar.active(name))  # la activó otra copia de Chivato
         finally:
             vigilar.remove(name)
         self.assertFalse(vigilar.active(name))

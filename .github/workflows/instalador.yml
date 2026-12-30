@@ -1,0 +1,56 @@
+# Crea el instalador y lo prueba en una máquina limpia. Al subir una etiqueta vX.Y.Z lo deja además en un borrador de Releases,
+# que solo se hace público cuando alguien pulsa "Publish".
+name: Instalador
+on:
+  push:
+    branches: [main]
+    paths: ["empaquetado/**", "chivato/**", "bin/**", ".github/workflows/instalador.yml"]
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  instalador:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Crear
+        shell: pwsh
+        run: |
+          $version = python -c "import chivato; print(chivato.__version__)"
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") { throw "La etiqueta no coincide con la versión $version" }
+          python empaquetado/preparar.py
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DVersion=$version" empaquetado\instalador.iss
+          if ($LASTEXITCODE) { exit 1 }
+          Get-AuthenticodeSignature dist\Chivato\python\pythonw.exe | ForEach-Object { if ($_.Status -ne 'Valid') { throw 'Python sin firma válida' } }
+          $hash = (Get-FileHash dist\Chivato-instalador.exe).Hash.ToLower()
+          "$hash  Chivato-instalador.exe" | Out-File -Encoding ascii dist\SHA256SUMS
+          "{0:N1} MB  {1}" -f ((Get-Item dist\Chivato-instalador.exe).Length / 1MB), $hash
+      - name: Instalar, usar y desinstalar
+        shell: pwsh
+        run: ./empaquetado/probar.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Chivato-instalador
+          path: |
+            dist/Chivato-instalador.exe
+            dist/SHA256SUMS
+      # Deja constancia pública de que el archivo sale de este código y no de otro sitio.
+      - uses: actions/attest-build-provenance@v2
+        if: github.ref_type == 'tag'
+        with:
+          subject-path: dist/Chivato-instalador.exe
+      - name: Dejar el borrador
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: gh release create $env:GITHUB_REF_NAME --draft --title "Chivato $env:GITHUB_REF_NAME" --generate-notes dist/Chivato-instalador.exe dist/SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}

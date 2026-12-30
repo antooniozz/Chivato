@@ -49,7 +49,7 @@ def _xml() -> str:
 
 
 def active(task: str = TASK) -> bool:
-    """¿Está la tarea puesta y encendida?"""
+    """¿Está la tarea puesta y encendida, y apunta a esta copia de Chivato?"""
     if sys.platform != "win32":
         return False
     try:
@@ -57,7 +57,8 @@ def active(task: str = TASK) -> bool:
     except (OSError, subprocess.SubprocessError):
         return False
     text = found.decode("utf-16" if found[:2] in (b"\xff\xfe", b"\xfe\xff") else "oem", "replace")
-    return "vigilar.pyw" in text and "<Enabled>false" not in text
+    script = escape(str(SCRIPT)).encode("oem", "replace").decode("oem")  # con las mismas letras que sabe escribir la consola
+    return script in text and "<Enabled>false" not in text
 
 
 def install(task: str = TASK) -> None:

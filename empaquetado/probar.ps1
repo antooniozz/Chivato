@@ -1,0 +1,44 @@
+﻿# Instala, usa y desinstala Chivato como lo haría una persona. Es para la máquina de pruebas de GitHub: cambia la configuración de Git y las tareas.
+$ErrorActionPreference = 'Stop'
+if (-not $env:CI) { throw 'Solo en la máquina de pruebas.' }
+$app = "$env:LOCALAPPDATA\Programs\Chivato"
+$menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Chivato.lnk'
+$env:CHIVATO_HOME = "$env:RUNNER_TEMP\memoria"
+
+function Assert-That($ok, $what) { if (-not $ok) { throw "Falla: $what" }; "Bien: $what" }
+
+$p = Start-Process dist\Chivato-instalador.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER' -Wait -PassThru
+Assert-That ($p.ExitCode -eq 0) 'se instala sin permisos de administrador'
+Assert-That (Test-Path $menu) 'aparece en el menú Inicio'
+
+& "$app\python\python.exe" -I empaquetado\comprobar.py
+Assert-That ($LASTEXITCODE -eq 0) 'busca con su propio Python'
+
+New-Item -ItemType Directory "$env:RUNNER_TEMP\repo" | Out-Null
+Push-Location "$env:RUNNER_TEMP\repo"
+$ErrorActionPreference = 'Continue'
+git init -q; git config user.name Ana; git config user.email ana@example.com
+('token = "gh' + 'p_aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5"') | Out-File -Encoding ascii a.py
+git add a.py; git commit -qm x
+$stopped = $LASTEXITCODE -ne 0
+$ErrorActionPreference = 'Stop'
+Pop-Location
+Assert-That $stopped 'el freno para un guardado con una clave'
+
+Start-Process $menu
+$window = $null
+foreach ($i in 1..30) {
+    Start-Sleep 1
+    $window = Get-Process pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$app*" -and $_.MainWindowTitle -eq 'Chivato' }
+    if ($window) { break }
+}
+Assert-That $window 'se abre la ventana desde el menú Inicio'
+$window | Stop-Process
+Start-Sleep 1
+
+$p = Start-Process "$app\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+foreach ($i in 1..20) { if (Test-Path $app) { Start-Sleep 1 } }
+Assert-That (-not (Test-Path $app) -and -not (Test-Path $menu)) 'al desinstalar no queda nada'
+Assert-That (-not (git config --global --get hook.chivato.command)) 'se quita el freno'
+Assert-That (-not (Get-ScheduledTask 'Chivato semanal' -ErrorAction SilentlyContinue)) 'se quita la revisión semanal'
+exit 0
