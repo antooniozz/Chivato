@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from chivato import arreglar, filtraciones, ia, personales, pista, report
+from chivato import arreglar, filtraciones, ia, personales, pista
 from chivato.fuentes import secrets
 from chivato.rules import REVISAR, URGENTE
 from chivato.scanner import _apply_location, scan_text
