@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "chivato"
-version = "0.1.0"
+version = "0.2.0"
 description = "Delata las claves y contraseñas olvidadas en tu PC, explicado para cualquiera"
 readme = "README.md"
 license = { text = "MIT" }

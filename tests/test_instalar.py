@@ -63,6 +63,7 @@ class Changelog(unittest.TestCase):
         self.assertNotIn("]: http", news)
         self.assertIn(f"\n[{chivato.__version__}]: ", text)
         self.assertEqual("", section("9.9.9", text))
+        self.assertIn(f'\nversion = "{chivato.__version__}"\n', (ROOT / "pyproject.toml").read_text("utf-8"))
 
 
 class Shares(unittest.TestCase):

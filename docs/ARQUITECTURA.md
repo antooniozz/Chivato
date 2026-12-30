@@ -80,7 +80,7 @@ El proyecto sigue Git Flow. Las ramas se juntan con `git merge --no-ff`, para qu
 ### Publicar una versión
 
 1. Cada cambio que note quien usa Chivato se apunta en `CHANGELOG.md`, en «Sin publicar», dentro de su propia rama.
-2. En `release/X.Y.Z`, cambia `__version__` en `chivato/__init__.py` y pasa lo apuntado a `## [X.Y.Z] - fecha`.
+2. En `release/X.Y.Z`, cambia el número en `chivato/__init__.py` y `pyproject.toml`, y pasa lo apuntado a `## [X.Y.Z] - fecha`.
 3. Júntala con `main`, sube la etiqueta `vX.Y.Z` y junta `main` con `develop`.
 4. GitHub crea el instalador, lo prueba y deja un borrador con el texto del changelog. Se hace público al pulsar «Publish».
 
