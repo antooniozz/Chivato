@@ -143,6 +143,7 @@ lee archivos que pueden venir de cualquiera, está preparado para encontrarse ZI
 | Datos | Listas públicas de paquetes peligrosos de OSV y OpenSSF |
 | Pruebas | unittest, Ruff, GitHub Actions |
 
+Lo que cambia en cada versión está en [CHANGELOG.md](CHANGELOG.md).
 En [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) cuento las decisiones de diseño y de qué se protege. El código está comentado en español.
 
 <details>
