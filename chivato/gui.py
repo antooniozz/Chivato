@@ -16,7 +16,7 @@ from datetime import date
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import (arreglar, cebo, comprobar, emergencia, externos, filtraciones, freno, ia, nota, paquetes, repetidas, scanner,
+from . import (abrir, arreglar, cebo, comprobar, emergencia, externos, filtraciones, freno, ia, nota, paquetes, repetidas, scanner,
                vigilar)
 from .lista import AlertList
 from .piezas import CopyText, LevelTile, MenuRow, NoteChart, number, plural, shorten
@@ -1267,6 +1267,8 @@ class App(tk.Tk):
             buttons.append(("Ver la denuncia", lambda: webbrowser.open("https://osv.dev/vulnerability/" + f.refs[0])))
         if f.rule in arreglar.SETTINGS and sys.platform == "win32":
             buttons.append(("Abrir ajustes", lambda: os.startfile(arreglar.SETTINGS[f.rule])))
+        if abrir.can_show(f):
+            buttons.append(("Ver la línea", lambda: self.show_line(f)))
         if os.path.exists(f.path):
             buttons.append(("Abrir la carpeta", lambda: self._reveal(f.path)))
         grid = tk.Frame(parent, bg=CARD)
@@ -1313,6 +1315,57 @@ class App(tk.Tk):
             subprocess.Popen(f'"{externos.windows("explorer.exe")}" /select,"{path}"')
         else:
             subprocess.Popen(["xdg-open", os.path.dirname(path)])
+
+    def show_line(self, f: Finding) -> None:
+        """El trozo del archivo donde está la clave, con su línea marcada."""
+        self.open("line", ("Aviso", lambda: self.show_detail(f)))
+        bottom = tk.Frame(self.body, bg=BG)
+        bottom.pack(side="bottom", fill="x", pady=(self.px(12), 0))
+        title = self.label(self.body, "Buscándola...", 14, bold=True)
+        self.label(self.body, "Aquí las claves salen tapadas. Si abres el archivo, se ven enteras.", 9, MUTED, pady=(self.px(2), self.px(10)))
+        box = self.card(self.body, fill="both", expand=True)
+        text = CopyText(box, grow=False, bg=CARD, fg=TEXT, font=("Consolas", 9), height=4, width=10, wrap="char", spacing1=self.px(1))
+        text.tag_configure("number", foreground=MUTED)
+        text.tag_configure("row", lmargin2=self.px(42))
+        text.tag_configure("key", lmargin2=self.px(42), background="#ffe9a8", font=("Consolas", 9, "bold"))
+        bar = ttk.Scrollbar(box, command=text.yview, style="Thin.Vertical.TScrollbar")
+        text.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        text.pack(fill="both", expand=True)
+
+        def show(found: list, at: int) -> None:
+            place = found[at]
+            title.set(f"{shorten(place.title, 34)} · línea {place.line}")
+            text.set(*(part for n, row, mine in place.rows for part in ((f"{n:>5} ", "key" if mine else "number"), (row + "\n", "key" if mine else "row"))))
+            mark = text.tag_ranges("key")
+            if mark:
+                text.update_idletasks()
+                text.see("end")  # y luego de vuelta: así queda algo de texto por encima de la línea
+                text.see(f"{mark[0]} - 5 lines")
+                text.see(mark[1])
+            for child in bottom.winfo_children():
+                child.destroy()
+            if place.file:
+                self.button(bottom, "Abrir en " + abrir.editor()[0], lambda: self._open_editor(place), side="right")
+            if len(found) > 1:
+                self.button(bottom, f"Siguiente ({at + 1} de {len(found)})", lambda: show(found, (at + 1) % len(found)), side="left")
+
+        def ready(found: list) -> None:
+            if not text.winfo_exists():
+                return
+            if found and isinstance(found[0], abrir.Place):
+                show(found, 0)
+            else:
+                title.set("No puedo enseñártela")
+                text.set(found[0] if found else "Ya no la encuentro ahí: puede que la hayas cambiado o borrado.")
+        self._in_background(lambda: abrir.places(f), ready)
+
+    def _open_editor(self, place) -> None:
+        """Abre el archivo en el editor, en la línea de la clave si sabe hacerlo."""
+        try:
+            abrir.launch(place)
+        except OSError:
+            messagebox.showwarning("Chivato", "No he podido abrir el archivo. Prueba con «Abrir la carpeta».", parent=self)
 
     def _ignore(self, f: Finding) -> None:
         """«Está bien, no avisar»."""

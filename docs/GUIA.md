@@ -88,9 +88,12 @@ Los arreglos van de uno en uno y siempre te pregunta antes:
 | **Tapar la clave** | Cambia la clave por asteriscos en el historial de la terminal o en una conversación con una IA, sin tocar lo demás |
 | **Cerrar mis sesiones** | Borra las cookies del navegador, sin perder marcadores ni contraseñas |
 | **Borrar perfil** | Manda a la papelera un perfil de navegador olvidado |
+| **Ver la línea** | Enseña el trozo del archivo con la línea marcada y las claves tapadas. Desde ahí se abre en VS Code o Notepad++, justo en esa línea, o en el Bloc de notas |
 | **Anular en…** | Abre la página del servicio donde se anula la clave |
 | **Ver la denuncia** | Abre la ficha pública del paquete malicioso |
 | **¿Sigue activa?** | Pregunta a GitHub, GitLab, Slack, OpenAI, Anthropic, Groq, Hugging Face, Stripe, SendGrid, npm o DigitalOcean si la clave aún funciona |
+
+Al abrir un archivo en tu editor la clave se ve entera. Si tiene extensiones de IA, puede que también lo lean ellas.
 
 Justo antes de tocar un archivo lo vuelve a leer, por si ha cambiado desde la búsqueda. Si la clave ya no está, lo deja como estaba. Para el código y
 las claves que están en su sitio no ofrece la opción de borrar.

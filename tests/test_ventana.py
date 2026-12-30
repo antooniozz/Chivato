@@ -423,6 +423,23 @@ class Window(unittest.TestCase):
                 yield from walk(child)
         return dict(walk(self.app.body))
 
+    def test_see_the_line(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file, key = Path(folder) / "a.py", github()
+            file.write_text(f'a = 1\nt = "{key}"\nb = 2\nu = "{github()}"\n', "utf-8")
+            self.app.show_line(Finding(str(file), "github", "token", URGENTE, "home"))
+            self.wait(lambda: "Siguiente (1 de 2)" in self.buttons())
+            self.buttons()["Siguiente (1 de 2)"].invoke()
+            self.assertIn("Siguiente (2 de 2)", self.buttons())
+            with mock.patch.object(gui.abrir, "launch") as launch:
+                next(b for text, b in self.buttons().items() if text.startswith("Abrir en ")).invoke()
+            self.assertEqual((str(file), 4), (launch.call_args[0][0].file, launch.call_args[0][0].line))
+            self.app.show_line(Finding(str(file) + "x", "github", "token", URGENTE, "home"))  # ya no existe
+            self.app.update()
+        self.app.show_start()  # si se cambia de pantalla mientras lee, no pasa nada
+        time.sleep(.2)
+        self.app.update()
+
     def test_ignore_similar(self):
         self.scan.result.findings += [finding("web/a.txt", REVISAR), finding("web/b.txt", REVISAR), finding("otra/c.txt", REVISAR)]
         self.scan.finish.set()
