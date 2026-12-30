@@ -18,7 +18,7 @@ New-Item -ItemType Directory "$env:RUNNER_TEMP\repo" | Out-Null
 Push-Location "$env:RUNNER_TEMP\repo"
 $ErrorActionPreference = 'Continue'
 git init -q; git config user.name Ana; git config user.email ana@example.com
-('token = "gh' + 'p_aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5"') | Out-File -Encoding ascii a.py
+('token = "gh' + 'p_aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW11ySowm"') | Out-File -Encoding ascii a.py
 git add a.py; git commit -qm x
 $stopped = $LASTEXITCODE -ne 0
 $ErrorActionPreference = 'Stop'

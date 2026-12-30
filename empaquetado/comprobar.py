@@ -16,7 +16,7 @@ if __name__ == "__main__":
     assert Path(scanner.__file__).is_relative_to(app), scanner.__file__
     assert ssl.create_default_context().get_ca_certs(), "sin certificados no podría conectarse"
     with tempfile.TemporaryDirectory() as folder:
-        Path(folder, "config.py").write_text('token = "gh' + 'p_aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5"\n')
+        Path(folder, "config.py").write_text('token = "gh' + 'p_aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW11ySowm"\n')
         found = scanner.Scanner(processes=2).run([scanner.Area("folder:x", "x", "x", [folder])]).findings
     assert [f.rule for f in found] == ["github"], found
     freno.install()
