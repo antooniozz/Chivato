@@ -73,6 +73,13 @@ class Databases(Case):
         result = self.scan()
         self.assertEqual({"vista.db"}, {Path(f.path).name for f in result.findings if f.rule == "github"})
 
+    def test_unopenable_does_not_stop_the_search(self):
+        self.base("a.db", "CREATE TABLE a (x TEXT)")
+        self.put("b.txt", GITHUB)
+        with mock.patch.object(bases.sqlite3, "connect", side_effect=bases.sqlite3.OperationalError("x")):
+            result = self.scan()
+        self.assertEqual((1, 1), (len(result.findings), len(result.unreadable)))
+
     def test_browser_files_stay_closed(self):
         for name in ("cookies.sqlite", "Key4.db", "places.sqlite"):
             self.base(name, "CREATE TABLE a (password TEXT)", ("INSERT INTO a VALUES (?)", (CLAVE,)))

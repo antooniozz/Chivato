@@ -53,7 +53,10 @@ def texts(path: str):
     with open(path, "rb") as f:
         if f.read(16) != b"SQLite format 3\0":
             return
-    base, total = _open(path), 0
+    try:
+        base, total = _open(path), 0
+    except sqlite3.Error:
+        raise OSError("SQLite no puede abrirla") from None  # se cuenta como «sin mirar» y la búsqueda sigue
     try:
         tables = [name.decode("utf-8", "replace") for name, sql in base.execute("SELECT name, sql FROM sqlite_master WHERE type='table'")
                   if not name.startswith(b"sqlite_") and not (sql or b"").upper().startswith(b"CREATE VIRTUAL")]
