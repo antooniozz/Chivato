@@ -6,6 +6,7 @@ Se dibuja en un solo lienzo en vez de crear decenas de piezas de Tkinter: así a
 import os
 import re
 import tkinter as tk
+import unicodedata
 from tkinter import font as tkfont
 
 from .rules import GUIDES
@@ -55,6 +56,21 @@ def describe(f: Finding) -> tuple[str, str]:
         return name, "En " + ", ".join(dict.fromkeys(_parts(n)[-1] for n in f.names[:3])) + (" y más" if len(f.names) > 3 else "")
     where = (["Ubuntu"] if linux else []) + ([folders[0], "…", *folders[-2:]] if len(folders) > 3 else folders)
     return name, " › ".join(where) or ("Tu carpeta personal" if home or linux else parts[0])
+
+
+def _plain(text: str) -> str:
+    """En minúsculas y sin tildes, para que «contrasena» encuentre «contraseña»."""
+    return "".join(c for c in unicodedata.normalize("NFD", text.lower()) if not unicodedata.combining(c))
+
+
+def search(findings: list[Finding], words: str) -> list[Finding]:
+    """Los avisos que tienen todas las palabras en el tipo, la ruta, los nombres o las notas."""
+    wanted = _plain(words).replace("/", "\\").split()
+    if not wanted:
+        return findings
+    return [f for f in findings for text in [_plain("\n".join(
+        (GUIDES[f.guide].title, f.rule, *f.names, f.note, *(p for one in (f, *f.also) for p in (one.path, one.shown)))).replace("/", "\\"))]
+        if all(word in text for word in wanted)]
 
 
 class AlertList(tk.Frame):

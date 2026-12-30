@@ -16,9 +16,9 @@ from datetime import date
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import (abrir, arreglar, cebo, comprobar, emergencia, externos, filtraciones, freno, ia, nota, paquetes, repetidas, scanner,
-               vigilar)
-from .lista import AlertList
+from . import (__version__, abrir, actualizar, arreglar, cebo, comprobar, emergencia, externos, ficha, filtraciones, freno, ia, nota, paquetes, repetidas,
+               scanner, vigilar)
+from .lista import AlertList, search
 from .piezas import CopyText, LevelTile, MenuRow, NoteChart, number, plural, shorten
 from .pista import has_hint, hints, mask
 from .report import export_text, where, write_report
@@ -26,6 +26,9 @@ from .rules import EN_SU_SITIO, GUIDES, REVISAR, URGENTE, reason
 from .scanner import Area, Finding, Scanner
 from .store import Store, ago, counts, coverage_note, data_dir, folders, matches, similar
 from .theme import BG, CARD, FONT, LEVELS, LINE, MAIN, MUTED, TEXT, Theme
+
+
+MANY = 8  # a partir de cuántos avisos merece la pena la casilla de buscar
 
 
 class App(tk.Tk):
@@ -53,11 +56,14 @@ class App(tk.Tk):
         self.level: str | None = None
         self.findings: list[Finding] = []
         self.download: paquetes.Download | None = None
+        self.found_open: set[str] = set()
         self.opened: dict[str, set[str]] = {}  # acordeones abiertos en cada gravedad
         self.back = None
         self.ai_busy = False
         self.ai_error = ""
         self.ai_stop = threading.Event()
+        self.looking = False  # preguntando si hay versión nueva
+        self.wanted = ""  # lo que se está buscando entre los avisos
         self.list_top = 0.0  # por dónde iba la lista al abrir un aviso
         self.bind("<Escape>", self._go_back)
         self.bind("<Alt-Left>", self._go_back)
@@ -133,7 +139,9 @@ class App(tk.Tk):
         bottom.pack(side="bottom", fill="x")
         self.start = self.button(bottom, "Comenzar", self.begin, "Main.TButton", fill="x")
         tk.Label(bottom, text="No borro ni envío nada si no me lo pides tú, aviso por aviso.", bg=BG, fg=MUTED,
-                 font=(FONT, 9)).pack(pady=(self.px(8), 0))
+                 font=(FONT, 9), bd=0, pady=0).pack(pady=(self.px(7), 0))
+        self.version = self._link(bottom, f"Chivato {__version__} · ¿Hay una versión nueva?", self._look_version, back=BG)
+        self.version.configure(anchor="center")
 
         title, text = "¡Hola! Soy Chivato", "Busco contraseñas y claves olvidadas en tu PC y te digo qué hacer con ellas."
         if self.winfo_screenheight() - self.px(90) < self.px(800):  # pantalla baja: el pájaro va al lado
@@ -146,7 +154,7 @@ class App(tk.Tk):
         last = self.store.last
         if last:
             row = tk.Frame(self.body, bg=BG)
-            row.pack(fill="x", pady=(self.px(16), self.px(8)))
+            row.pack(fill="x", pady=(self.px(12), self.px(8)))
             side = tk.Frame(row, bg=BG)
             side.pack(side="left")
             tk.Label(side, text="Última búsqueda", bg=BG, fg=TEXT, font=(FONT + " Semibold", 11), bd=0, pady=0).pack(anchor="w")
@@ -162,7 +170,7 @@ class App(tk.Tk):
                        10, MUTED, bg=CARD, pady=(self.px(2), 0))
 
         outer = ttk.Frame(self.body, style="Card.TFrame")
-        outer.pack(fill="x", pady=(self.px(12), self.px(16)))
+        outer.pack(fill="x", pady=(self.px(12), self.px(10)))
         menu = tk.Frame(outer, bg=CARD)
         gap = 3 if self.winfo_screenheight() - self.px(90) < self.px(680) else 8  # sin sitio, las filas se juntan para que quepan todas
         menu.pack(fill="x", padx=self.px(10), pady=self.px(8))
@@ -193,6 +201,37 @@ class App(tk.Tk):
         else:
             self._draw_places()
 
+    def _look_version(self) -> None:
+        """Mira si hay una versión nueva y, si la hay, ofrece abrir la página de descarga."""
+        if not self.looking:
+            self.looking = True
+            self.version.configure(text="Mirándolo...")
+            self._in_background(self._ask_version, self._say_version)
+
+    @staticmethod
+    def _ask_version() -> tuple[str, bool]:
+        """(versión nueva o la frase del fallo, ¿ha ido bien?)."""
+        try:
+            return actualizar.newer(), True
+        except actualizar.Failed as e:
+            return str(e), False
+
+    def _say_version(self, answer) -> None:
+        """Cuenta el resultado. Si ya se ha cambiado de pantalla, no molesta."""
+        self.looking = False
+        if self.screen != "start" or not self.version.winfo_exists():
+            return
+        text, fine = answer if len(answer) == 2 else (answer[0], False)
+        if not fine:
+            self.version.configure(text="No he podido mirarlo. Pulsa para probar otra vez")
+        elif not text:
+            self.version.configure(text=f"Chivato {__version__} · Tienes la última versión")
+        else:
+            self.version.configure(text=f"Hay una versión nueva: la {text}")
+            if messagebox.askyesno("Chivato", f"Tienes la {__version__} y ya está la {text}.\n\nPara actualizar, descarga el instalador y ábrelo "
+                                   "con Chivato cerrado. No pierdes tus avisos ni lo que has descartado.\n\n¿Abro la página?", parent=self):
+                webbrowser.open(actualizar.PAGE)
+
     @staticmethod
     def _arrow(change: int) -> str:
         """Lo que ha subido o bajado la nota."""
@@ -200,6 +239,7 @@ class App(tk.Tk):
 
     def _open_level(self, level: str) -> None:
         """Abre los avisos por la gravedad pulsada."""
+        self.wanted = ""
         self.level = level
         self.show_results()
 
@@ -726,10 +766,10 @@ class App(tk.Tk):
         found = self.store.findings()
         self._look_up(self.all_mine, lambda: filtraciones.mine(found), draw)
 
-    def _link(self, parent, text: str, command, size=9) -> tk.Label:
+    def _link(self, parent, text: str, command, size=9, back=CARD) -> tk.Label:
         """Un texto que se pulsa, también con el teclado."""
-        link = tk.Label(parent, text=text, bg=CARD, fg=MAIN, font=(FONT, size, "underline"), cursor="hand2", anchor="w", bd=0, pady=0, width=1,
-                        takefocus=1, highlightthickness=1, highlightbackground=CARD, highlightcolor=MAIN)
+        link = tk.Label(parent, text=text, bg=back, fg=MAIN, font=(FONT, size, "underline"), cursor="hand2", anchor="w", bd=0, pady=0, width=1,
+                        takefocus=1, highlightthickness=1, highlightbackground=back, highlightcolor=MAIN)
         link.pack(fill="x", pady=(self.px(2), 0))
         for event in ("<Button-1>", "<Return>"):
             link.bind(event, lambda e: command())
@@ -1123,6 +1163,8 @@ class App(tk.Tk):
         if self.level is None or not c[self.level]:
             self.level = next((x for x in LEVELS if c[x]), URGENTE)
 
+        if len(self.findings) >= MANY or self.wanted:
+            self._search_box()
         box = self.card(self.body, fill="both", expand=True)
         self.list = AlertList(box, self.theme, self.show_detail, self._copy,
                               lambda parent, **o: ttk.Scrollbar(parent, style="Thin.Vertical.TScrollbar", **o))
@@ -1132,6 +1174,31 @@ class App(tk.Tk):
         if top:
             self.update_idletasks()
             self.list.canvas.yview_moveto(top)
+
+    def _search_box(self) -> None:
+        """La casilla para buscar entre los avisos. Filtra según se escribe."""
+        row = tk.Frame(self.body, bg=BG)
+        row.pack(fill="x", pady=(0, self.px(12)))
+        tk.Label(row, text="Buscar", bg=BG, fg=TEXT, font=(FONT, 10)).pack(side="left", padx=(self.px(2), self.px(8)))
+        words = tk.StringVar(self, self.wanted)
+        self.search = tk.Entry(row, textvariable=words, font=(FONT, 10), fg=TEXT, bg="#ffffff", insertbackground=TEXT, relief="flat", bd=self.px(5),
+                               highlightthickness=1, highlightbackground="#6b8a85", highlightcolor=MAIN, selectbackground=MAIN,
+                               selectforeground="#ffffff")
+        self.search.pack(side="left", fill="x", expand=True)
+        self.search.words = words  # Tk la borraría si nadie la guarda
+
+        def change(*_) -> None:
+            self.wanted = words.get()
+            self.found_open = set(GUIDES)  # al buscar, los grupos salen abiertos
+            self._fill()
+
+        def clear(event) -> str | None:
+            if not words.get():
+                return None  # sin nada escrito, Escape vuelve atrás como siempre
+            words.set("")
+            return "break"
+        words.trace_add("write", change)
+        self.search.bind("<Escape>", clear)
 
     def _choose(self, level: str) -> None:
         """Cambia de gravedad."""
@@ -1147,19 +1214,22 @@ class App(tk.Tk):
     def _fill(self) -> None:
         """Rellena la lista con los avisos de la gravedad elegida."""
         self.filled = time.monotonic()
-        c = counts(self.findings)
+        found = search(self.findings, self.wanted)
+        c = counts(found)
+        if self.wanted.strip() and not c[self.level]:  # lo que busca está en otra gravedad: se le enseña
+            self.level = next((x for x in LEVELS if c[x]), self.level)
         for level, tile in self.tiles.items():
             tile.set(c[level], level == self.level)
         if self.scan:
             self.summary.set(f"{plural(len(self.findings), 'aviso')} de momento. Irán apareciendo más aquí.")
-        rows = [f for f in self.findings if f.severity == self.level]
-        if rows and self.level not in self.opened:  # la primera vez, el primer grupo ya sale abierto
+        rows = [f for f in found if f.severity == self.level]
+        if rows and not self.wanted.strip() and self.level not in self.opened:  # la primera vez, el primer grupo ya sale abierto
             self.opened[self.level] = {rows[0].guide}
-        self.list.show(rows, set() if self.scan else set(self.store.last["new"]), self.opened.get(self.level, set()))
+        self.list.show(rows, set() if self.scan else set(self.store.last["new"]), self.found_open if self.wanted.strip() else self.opened.get(self.level, set()))
         if rows:
             self.empty.place_forget()
         else:
-            self.empty.configure(text="Nada por aquí")
+            self.empty.configure(text="Ningún aviso con eso" if self.wanted.strip() else "Nada por aquí")
             self.empty.place(relx=.5, rely=.45, anchor="center")
 
     def _copy(self, found: list[Finding]) -> None:
@@ -1218,17 +1288,31 @@ class App(tk.Tk):
             parts = [("Qué opina Claude", "title"), (f"{ia.VERDICTS[said['opinion']]}. {said['motivo']}", ""), (said["solucion"], ""),
                      ("Es una opinión: puede equivocarse, porque no ve la clave.", "")] + parts
 
-        def show(lines: list[str]) -> None:
+        def show(lines: list[str], known: list[str] = ()) -> None:
             top = [("Qué clave es", "title"), *((line, "") for line in lines)] if lines else []
+            top += [("Lo que sé de ella", "title"), *((line, "") for line in known)] if known else []
             text.set(*((part + "\n", tag) for part, tag in top + parts))
 
         show(["Buscándola..."] if has_hint(f) else [])
         if has_hint(f):
-            self._find_hint(f, lambda lines: text.winfo_exists() and show(lines))
+            self._find_hint(f, lambda lines: text.winfo_exists() and (show(lines), self._know(f, text, lines, show)))
 
     def _find_hint(self, f: Finding, show) -> None:
         """Lee el archivo en otro hilo: puede ser grande o estar en Ubuntu."""
         self._in_background(lambda: hints(f) or ["Ya no la encuentro ahí: puede que la hayas cambiado o borrado."], show)
+
+    def _know(self, f: Finding, text, lines: list[str], show) -> None:
+        """Completa el aviso con la ficha de la clave. Va después de la pista porque pregunta a Git y tarda algo más."""
+        def ready(known: list) -> None:
+            if text.winfo_exists() and known[0] and text.yview()[0] == 0:  # si ya está leyendo más abajo, no se le mueve el texto
+                show(lines, known[0])
+
+        def work() -> list:
+            try:
+                return [ficha.about(f)]
+            except Exception:
+                return [[]]  # es un extra: si falla, el aviso se queda como estaba
+        self._in_background(work, ready)
 
     def _in_background(self, work, show) -> None:
         """Hace `work` en otro hilo y pasa su resultado a `show` en el de la ventana. Si falla, le pasa una frase."""

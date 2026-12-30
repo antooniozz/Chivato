@@ -63,6 +63,8 @@ class Changelog(unittest.TestCase):
         self.assertNotIn("]: http", news)
         self.assertIn(f"\n[{chivato.__version__}]: ", text)
         self.assertEqual("", section("9.9.9", text))
+        split = "## [1.0.0] - 2026-01-01\n\n### Nuevo\n\n- **Uno:** frase\n  partida.\n- Dos.\n\nTexto\npartido.\n"
+        self.assertEqual("### Nuevo\n\n- **Uno:** frase partida.\n- Dos.\n\nTexto partido.", section("1.0.0", split))
         self.assertIn(f'\nversion = "{chivato.__version__}"\n', (ROOT / "pyproject.toml").read_text("utf-8"))
 
 

@@ -32,6 +32,8 @@ Descarga [Chivato-instalador.exe](https://github.com/antooniozz/Chivato/releases
 > formas**. Si prefieres comprobar antes que el archivo es el que crea GitHub con este código, compara su huella con la de `SHA256SUMS` o ejecuta
 > `gh attestation verify Chivato-instalador.exe --repo antooniozz/Chivato`.
 
+Para actualizar, pulsa **¿Hay una versión nueva?** en la pantalla inicial. Descarga el instalador y ábrelo con Chivato cerrado: se conservan tus avisos.
+
 Para quitarlo, ve a **Configuración > Aplicaciones**. Eso también desactiva la protección automática. Lo que Chivato recuerda se queda en
 `%USERPROFILE%\.chivato`, por si quieres borrarlo también.
 
@@ -70,7 +72,7 @@ página donde se hace.
 
 ## Qué hace
 
-Busca en tus archivos y en los sitios donde nadie mira: el historial de Git, la papelera, los ZIP, los documentos de Office, la terminal, los
+Busca en tus archivos y en los sitios donde nadie mira: el historial de Git, la papelera, los ZIP, los documentos de Office, las bases de datos, la terminal, los
 navegadores, las conversaciones con asistentes de IA y los ajustes de Windows. También entra en Ubuntu (WSL) si se lo pides. Reconoce las claves de más
 de 40 servicios.
 
@@ -95,6 +97,7 @@ Para buscar no usa internet. Solo se conecta cuando pulsas uno de estos botones:
 | **¿Sigue activa?** | Esa clave, y solo hacia la web oficial de su servicio |
 | **Buscar** y **Comprobar**, en «Revisar mis filtraciones» | Tu correo o la huella de las claves. Está detallado en la [guía](docs/GUIA.md#revisar-mis-filtraciones) |
 | **Analizar**, en «Revisar con IA» | Una ficha de cada aviso para Claude, sin las claves |
+| **¿Hay una versión nueva?** | Nada tuyo. Pregunta a GitHub cuál es la última versión de Chivato |
 | **Paquetes maliciosos** | Nada. Descarga una lista pública (unos 250 MB, que se quedan en unos 25) y la compara en tu PC |
 
 **Anular en…** abre la página del servicio en tu navegador, sin enviarle la clave.
@@ -108,7 +111,7 @@ informe, ni el JSON: son un mapa de tus claves.
 
 ## Límites
 
-Chivato no es un antivirus. Tampoco lee PDF, imágenes, RAR, 7z, comprimidos con contraseña ni bases de datos, así que si no encuentra nada no
+Chivato no es un antivirus. Tampoco lee PDF, imágenes, RAR, 7z ni comprimidos con contraseña, así que si no encuentra nada no
 significa que no haya nada.
 
 También se equivoca: a veces avisa de una clave que era un ejemplo. En ese caso pulsa **Está bien, no avisar** y no volverá a salir.
@@ -153,8 +156,9 @@ En [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) cuento las decisiones de diseño
 | --- | --- |
 | `scanner.py` | Reparte el trabajo entre procesos y analiza el texto |
 | `rules.py` | Qué se busca, cómo se descartan los falsos avisos y cómo se explica |
-| `historial.py`, `papelera.py`, `contenido.py` | Git, papelera, comprimidos y documentos |
+| `historial.py`, `papelera.py`, `contenido.py`, `bases.py` | Git, papelera, comprimidos, documentos y bases de datos |
 | `huecos.py` | Navegadores, programas, puertos y ajustes |
+| `ficha.py`, `pista.py` | Qué se sabe de una clave: su principio, su servicio, cuándo caduca y si está subida |
 | `abrir.py` | Ver la línea de una clave y abrir el archivo en el editor |
 | `arreglar.py` | Lo único que borra o cambia tus archivos |
 | `freno.py`, `vigilar.py` | Freno en Git y revisión semanal |
@@ -162,6 +166,7 @@ En [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) cuento las decisiones de diseño
 | `repetidas.py`, `nota.py` | Claves en varios sitios y nota de 0 a 100 |
 | `filtraciones.py`, `emergencia.py` | Correo, contraseñas y claves filtrados, y guía para hackeos |
 | `ia.py` | Segunda opinión de Claude, sin enseñarle las claves |
+| `actualizar.py` | Mira si hay una versión nueva, si se lo pides |
 | `cebo.py` | Clave cebo |
 | `comprobar.py` | Lo único que envía una clave entera por internet, si se lo pides |
 | `externos.py` | Dónde están Git y los programas de Windows que se abren |

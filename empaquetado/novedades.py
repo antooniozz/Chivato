@@ -10,7 +10,8 @@ FILE = Path(__file__).resolve().parents[1] / "CHANGELOG.md"
 def section(version: str, text: str) -> str:
     """Lo escrito bajo `## [versión] - fecha`, o nada si no está."""
     m = re.search(rf"^## \[{re.escape(version)}\] - \d{{4}}-\d\d-\d\d\n(.*?)(?=^## \[|^\[[^\]]+\]: |\Z)", text, re.M | re.S)
-    return m[1].strip() if m else ""
+    # GitHub respeta los saltos de línea al enseñarlo: se unen las frases que en el archivo van partidas.
+    return re.sub(r"(?<!\n)\n *(?=[^\s#\-])", " ", m[1].strip()) if m else ""
 
 
 if __name__ == "__main__":
