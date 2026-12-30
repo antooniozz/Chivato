@@ -423,6 +423,30 @@ class Window(unittest.TestCase):
                 yield from walk(child)
         return dict(walk(self.app.body))
 
+    def test_search_alerts(self):
+        found = [Finding(rf"C:\Users\Ana\{name}\a.txt", rule, guide, level, "home", 1, [1]) for name, rule, guide, level in (
+            *((f"tienda{n}", "github", "token", URGENTE) for n in range(7)), ("Gestión", "generic", "password", REVISAR))]
+        self.app.scan = None
+        self.app.store.record(Result(findings=found, areas=["home"]))
+        self.app.show_results()
+        write = self.app.search.words.set
+        write("gestion CONTRASENA")
+        self.assertEqual([found[-1].path], [f.path for f in self.app.list.rows()])
+        self.assertEqual(REVISAR, self.app.level)  # cambia sola a la gravedad donde está
+        self.app.show_detail(found[-1])
+        self.app.show_results()
+        self.assertEqual("gestion CONTRASENA", self.app.search.get())
+        write("ana/tienda3")
+        self.assertEqual(1, len(self.app.list.rows()))
+        write("nada de nada")
+        self.assertEqual([], self.app.list.rows())
+        self.app.search.focus_force()
+        self.app.update()
+        self.app.search.event_generate("<Escape>")
+        self.assertEqual(("results", ""), (self.app.screen, self.app.wanted))
+        self.app.search.event_generate("<Escape>")
+        self.assertEqual("start", self.app.screen)
+
     def test_see_the_line(self):
         with tempfile.TemporaryDirectory() as folder:
             file, key = Path(folder) / "a.py", github()

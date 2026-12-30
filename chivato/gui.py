@@ -18,7 +18,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from . import (abrir, arreglar, cebo, comprobar, emergencia, externos, ficha, filtraciones, freno, ia, nota, paquetes, repetidas,
                scanner, vigilar)
-from .lista import AlertList
+from .lista import AlertList, search
 from .piezas import CopyText, LevelTile, MenuRow, NoteChart, number, plural, shorten
 from .pista import has_hint, hints, mask
 from .report import export_text, where, write_report
@@ -26,6 +26,9 @@ from .rules import EN_SU_SITIO, GUIDES, REVISAR, URGENTE, reason
 from .scanner import Area, Finding, Scanner
 from .store import Store, ago, counts, coverage_note, data_dir, folders, matches, similar
 from .theme import BG, CARD, FONT, LEVELS, LINE, MAIN, MUTED, TEXT, Theme
+
+
+MANY = 8  # a partir de cuántos avisos merece la pena la casilla de buscar
 
 
 class App(tk.Tk):
@@ -53,11 +56,13 @@ class App(tk.Tk):
         self.level: str | None = None
         self.findings: list[Finding] = []
         self.download: paquetes.Download | None = None
+        self.found_open: set[str] = set()
         self.opened: dict[str, set[str]] = {}  # acordeones abiertos en cada gravedad
         self.back = None
         self.ai_busy = False
         self.ai_error = ""
         self.ai_stop = threading.Event()
+        self.wanted = ""  # lo que se está buscando entre los avisos
         self.list_top = 0.0  # por dónde iba la lista al abrir un aviso
         self.bind("<Escape>", self._go_back)
         self.bind("<Alt-Left>", self._go_back)
@@ -200,6 +205,7 @@ class App(tk.Tk):
 
     def _open_level(self, level: str) -> None:
         """Abre los avisos por la gravedad pulsada."""
+        self.wanted = ""
         self.level = level
         self.show_results()
 
@@ -1123,6 +1129,8 @@ class App(tk.Tk):
         if self.level is None or not c[self.level]:
             self.level = next((x for x in LEVELS if c[x]), URGENTE)
 
+        if len(self.findings) >= MANY or self.wanted:
+            self._search_box()
         box = self.card(self.body, fill="both", expand=True)
         self.list = AlertList(box, self.theme, self.show_detail, self._copy,
                               lambda parent, **o: ttk.Scrollbar(parent, style="Thin.Vertical.TScrollbar", **o))
@@ -1132,6 +1140,31 @@ class App(tk.Tk):
         if top:
             self.update_idletasks()
             self.list.canvas.yview_moveto(top)
+
+    def _search_box(self) -> None:
+        """La casilla para buscar entre los avisos. Filtra según se escribe."""
+        row = tk.Frame(self.body, bg=BG)
+        row.pack(fill="x", pady=(0, self.px(12)))
+        tk.Label(row, text="Buscar", bg=BG, fg=TEXT, font=(FONT, 10)).pack(side="left", padx=(self.px(2), self.px(8)))
+        words = tk.StringVar(self, self.wanted)
+        self.search = tk.Entry(row, textvariable=words, font=(FONT, 10), fg=TEXT, bg="#ffffff", insertbackground=TEXT, relief="flat", bd=self.px(5),
+                               highlightthickness=1, highlightbackground="#6b8a85", highlightcolor=MAIN, selectbackground=MAIN,
+                               selectforeground="#ffffff")
+        self.search.pack(side="left", fill="x", expand=True)
+        self.search.words = words  # Tk la borraría si nadie la guarda
+
+        def change(*_) -> None:
+            self.wanted = words.get()
+            self.found_open = set(GUIDES)  # al buscar, los grupos salen abiertos
+            self._fill()
+
+        def clear(event) -> str | None:
+            if not words.get():
+                return None  # sin nada escrito, Escape vuelve atrás como siempre
+            words.set("")
+            return "break"
+        words.trace_add("write", change)
+        self.search.bind("<Escape>", clear)
 
     def _choose(self, level: str) -> None:
         """Cambia de gravedad."""
@@ -1147,19 +1180,22 @@ class App(tk.Tk):
     def _fill(self) -> None:
         """Rellena la lista con los avisos de la gravedad elegida."""
         self.filled = time.monotonic()
-        c = counts(self.findings)
+        found = search(self.findings, self.wanted)
+        c = counts(found)
+        if self.wanted.strip() and not c[self.level]:  # lo que busca está en otra gravedad: se le enseña
+            self.level = next((x for x in LEVELS if c[x]), self.level)
         for level, tile in self.tiles.items():
             tile.set(c[level], level == self.level)
         if self.scan:
             self.summary.set(f"{plural(len(self.findings), 'aviso')} de momento. Irán apareciendo más aquí.")
-        rows = [f for f in self.findings if f.severity == self.level]
-        if rows and self.level not in self.opened:  # la primera vez, el primer grupo ya sale abierto
+        rows = [f for f in found if f.severity == self.level]
+        if rows and not self.wanted.strip() and self.level not in self.opened:  # la primera vez, el primer grupo ya sale abierto
             self.opened[self.level] = {rows[0].guide}
-        self.list.show(rows, set() if self.scan else set(self.store.last["new"]), self.opened.get(self.level, set()))
+        self.list.show(rows, set() if self.scan else set(self.store.last["new"]), self.found_open if self.wanted.strip() else self.opened.get(self.level, set()))
         if rows:
             self.empty.place_forget()
         else:
-            self.empty.configure(text="Nada por aquí")
+            self.empty.configure(text="Ningún aviso con eso" if self.wanted.strip() else "Nada por aquí")
             self.empty.place(relx=.5, rely=.45, anchor="center")
 
     def _copy(self, found: list[Finding]) -> None:

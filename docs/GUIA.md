@@ -210,6 +210,8 @@ Solo salta si usan la clave. Si alguien copia el archivo y no la prueba, no te e
 
 ## Copiar y exportar
 
+Si tienes muchos avisos, encima de la lista sale **Buscar**: escribe parte de un archivo, una carpeta, un servicio o un tipo de aviso.
+
 Puedes seleccionar con el ratón cualquier texto de la ventana. También hay un informe que se abre en el navegador y un JSON con la gravedad, el motivo
 y la guía de cada aviso.
 
