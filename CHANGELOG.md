@@ -9,7 +9,8 @@ el segundo si hay novedades y el tercero si solo hay arreglos.
 
 - **Lo que sé de ella:** cada aviso dice de qué servicio es la clave, qué podría hacer quien la tenga, si caduca y si ya está subida a internet.
 - **Buscar:** si hay muchos avisos, una casilla los filtra según escribes, por archivo, carpeta o tipo.
-- **¿Hay una versión nueva?** En la pantalla inicial. Solo se conecta si lo pulsas, y no instala nada por su cuenta.
+- **Actualizar desde Chivato:** pulsa «¿Hay una versión nueva?» en la pantalla inicial. Si dices que sí, la descarga, comprueba que es la original y la
+  instala. Sin pulsarlo no se conecta.
 - **Bases de datos:** busca también dentro de los archivos SQLite (`.db`, `.sqlite`), sin modificarlos.
 - **Tarjetas de banco:** avisa si hay un número de tarjeta escrito en un archivo. Si va con su código de seguridad, sale como urgente.
 - **Cuentas de banco:** avisa de los números de cuenta (IBAN) y comprueba que sean de verdad.
