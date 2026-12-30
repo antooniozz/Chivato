@@ -15,10 +15,10 @@ from .theme import CARD, FONT, HOVER, LEVELS, LINE, MAIN, MUTED, TEXT, Theme
 
 ICONS = "Segoe MDL2 Assets"  # viene con Windows 10 y 11
 _GLYPHS = {
-    "\ue8d7": "token cloud private_key ssh_open", "\ue72e": "password password_file password_export weak_store autologon",
+    "\ue8d7": "token cloud private_key ssh_open", "\ue72e": "password account password_file password_export weak_store autologon",
     "\ue71b": "url", "\ue81c": "history git_history", "\ue74d": "trash", "\ue8bd": "ai_chat", "\ue8a5": "log dump",
     "\ueb95": "certificate", "\ue774": "browser_session browser_profile session_file", "\uea86": "extension unpacked",
-    "\ue713": "unsafe_setting remote_debug clipboard", "\ue968": "open_port share remote_desktop", "\ue8c7": "wallet",
+    "\ue713": "unsafe_setting remote_debug clipboard", "\ue968": "open_port share remote_desktop", "\ue8c7": "wallet card iban",
     "\ue8b7": "disk", "\ue7b8": "bad_package bad_extension", "\ue7ba": "autorun windows_weak", "\ue716": "app_session", "\ue8ec": "recovery_codes",
 }
 GLYPH = {guide: glyph for glyph, guides in _GLYPHS.items() for guide in guides.split()}

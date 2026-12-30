@@ -43,7 +43,7 @@ SETTINGS = {"remote_desktop": "ms-settings:remotedesktop", "clipboard": "ms-sett
             "share": "ms-settings:network-advancedsettings"}
 # Avisos en los que el archivo entero sobra, o puede sobrar.
 _DELETE = {"recovery_codes", "wallet", "ai_chat", "log", "session_file", "password_export", "password_file", "dump", "trash", "certificate"}
-_LOOSE = {"password", "token", "cloud", "url", "private_key"}
+_LOOSE = {"password", "account", "card", "iban", "token", "cloud", "url", "private_key"}
 _BLANK = {"history", "ai_chat"}
 _RULES_BY_NAME = {"recovery_codes", "wallet_file", "certificate", "password_file", "password_export", "dump"}
 

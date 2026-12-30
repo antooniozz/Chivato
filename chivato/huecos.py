@@ -109,7 +109,7 @@ def chromium(area: str, browser: str, root: Path) -> list[Finding]:
         return []
     for p in profiles:
         days = next((d for d in (_days(p / "Network/Cookies"), _days(p / "Cookies")) if d is not None), None)
-        if days is not None:
+        if days is not None and not (days > OLD_DAYS and p.name == "Guest Profile"):  # el del modo invitado se vacía solo
             (old if days > OLD_DAYS else open_).append(p.name)
         a, b = extensions(p)
         powerful |= a

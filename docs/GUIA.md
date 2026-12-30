@@ -21,6 +21,7 @@ Aquí está el detalle de cada cosa. Si aún no lo has instalado, empieza por el
 | Dónde | Qué busca |
 | --- | --- |
 | **Tus archivos** | Claves de más de 40 servicios, contraseñas en configuración y código, direcciones con la contraseña dentro, claves privadas y SSH sin contraseña, certificados, listas de contraseñas y copias de bases de datos |
+| **Tarjetas y cuentas** | Tarjetas (Visa, Mastercard, American Express y Discover), cuentas de banco (IBAN) y correos con su contraseña al lado o, en una nota, hasta tres líneas más abajo |
 | **Historial de Git** | Todas las versiones antiguas de cada proyecto y sus submódulos, lo guardado en `stash` y los commits deshechos que Git aún conserva |
 | **Papelera** | Lo mismo que en tus archivos, con el nombre y la ruta que tenían antes de borrarlos |
 | **Comprimidos y documentos** | Dentro de ZIP, TAR, GZ, Word, Excel, PowerPoint y OpenDocument |
@@ -64,6 +65,12 @@ Que algo parezca una clave no basta. Antes de avisar, Chivato descarta:
 - **Las que son públicas**, como las de los manuales, las de los simuladores de Azure y Supabase o las que un servicio hace para ir a la vista.
 - **Las referencias** a un gestor de claves, a una variable o a un archivo.
 - **Los textos de una web**, como «Recuperar contraseña», y las huellas de archivos.
+- **Los números que no son de una tarjeta.** Tiene que cuadrar el número de control y hablarse de tarjetas cerca, o estar escrito en grupos de cuatro
+  en un documento. Las tarjetas de prueba de los bancos no cuentan.
+- **Lo que va detrás de un correo y no parece una contraseña**, como un teléfono, una dirección o un archivo.
+- **Las páginas web guardadas.** Sus claves de Google y sus variables ya las ve cualquiera que entre en esa web. Si llevan una clave de otro
+  servicio, sí avisa.
+- **Los `.bak` que no son una base de datos**, como la copia de un plano de AutoCAD, y los libros del tipo «10 claves para invertir».
 - **Las contraseñas de fábrica de Docker**, como `postgres` en un `docker-compose.yml`.
 
 Dentro de una carpeta de pruebas, una clave privada sale como «por revisar» y no como urgente.
@@ -78,6 +85,10 @@ Si aun así se equivoca, abre el aviso y elige:
 Con **Descartar parecidos** tampoco verás los avisos nuevos de ese tipo en esa carpeta, aunque la clave sea de verdad. Sí te avisa
 si sale algo más grave, si la clave está en el historial de Git o si un proyecto puede ejecutar algo en tu PC.
 No se puede usar con el disco entero, tu carpeta personal, Descargas, el Escritorio ni la nube. **Ver descartados** lo recupera todo.
+
+De una tarjeta o una cuenta solo enseña los cuatro últimos números, como en los recibos, y nunca las consulta en internet. Una tarjeta sale como
+urgente si lleva cerca su código de seguridad o su PIN. Si un correo y su contraseña están a más de tres líneas, o la contraseña son solo letras y no
+pone al lado qué es, puede que no los relacione.
 
 ## Lo que sabe de cada clave
 

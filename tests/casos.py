@@ -50,6 +50,25 @@ def jwt(**datos) -> str:
     return ".".join((parte({"alg": "HS256", "typ": "JWT"}), parte(datos), azar(43)))
 
 
+def tarjeta(comienzo: str, largo: int = 16) -> str:
+    """Un número con la forma de los de las tarjetas y su número de control bien calculado."""
+    cuerpo = comienzo + azar(largo, string.digits + "a").replace("a", "7")[:largo - 1 - len(comienzo)]
+    suma = sum(sum(divmod(2 * int(d), 10)) if i % 2 == 0 else int(d) for i, d in enumerate(reversed(cuerpo)))
+    return cuerpo + str(-suma % 10)
+
+
+def grupos(numero: str) -> str:
+    """El número como sale en la tarjeta, de cuatro en cuatro."""
+    return " ".join(numero[i:i + 4] for i in range(0, 16, 4))
+
+
+def iban(pais: str, resto: str) -> str:
+    """Un número de cuenta inventado, con sus dos números de control bien calculados."""
+    control = 98 - int("".join(str(int(c, 36)) for c in resto + pais + "00")) % 97
+    return f"{pais}{control:02}{resto}"
+
+
+CUENTA = iban("ES", "2100" + azar(40, string.digits + "a").replace("a", "")[:16])
 CLAVE = "Tr3bol" + "-Verde!92"
 PEM = "-----BEGIN RSA " + "PRIVATE KEY-----\n" + azar(64) + "\n" + azar(64) + "\n-----END RSA " + "PRIVATE KEY-----\n"
 UUID = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
@@ -114,6 +133,33 @@ REALES = [
     ("dirección que empieza como la de un manual", WEB + ".env", f"U=postgres://ana:{CLAVE}@example.com.mx/x", URGENTE),
     ("OpenAI junto a Firebase", WEB + "fb.js", "authDomain:'x' sk-" + "proj-" + azar(48), URGENTE),
     ("Google dentro de Firebase", WEB + "fb.js", "authDomain:'x' AI" + "za" + azar(35), REVISAR),
+    ("contraseña en una carpeta que acaba en «_files»", WEB + "static_files\\config.js", f'password = "{CLAVE}"', REVISAR),
+    ("GitHub en una web guardada", CASA + "Mi panel_files\\a.js", f'T = "{github()}"', URGENTE),
+    ("Google en tu propia web", WEB + "public\\mapa.html", 'k="AI' + "za" + azar(35) + '"', URGENTE),
+    ("clave privada en tus pruebas", WEB + "lib\\test\\server.pem", PEM, REVISAR),
+    ("contraseña con nombre «Pwd»", WEB + "a.ini", "DbPwd = " + CLAVE, REVISAR),
+    ("tarjeta con su código", CASA + "nota.txt", "visa " + grupos(tarjeta("45")) + " 12/29 cvv 123", URGENTE),
+    ("tarjeta suelta en una nota", CASA + "nota.txt", grupos(tarjeta("52")), REVISAR),
+    ("tarjeta en un JSON", WEB + "pago.json", '{"card_number":"' + tarjeta("45") + '"}', REVISAR),
+    ("tarjeta en una tabla", CASA + "gastos.csv", "nombre,tarjeta\n" + "Ana,1\n" * 60 + "Ana," + tarjeta("45"), REVISAR),
+    ("American Express", CASA + "nota.txt", "amex " + tarjeta("37", 15), REVISAR),
+    ("tarjeta en una conversación", CASA + ".claude\\projects\\x\\a.jsonl", '{"text":"mi tarjeta es ' + grupos(tarjeta("45")) + '"}', REVISAR),
+    ("tarjeta en un Word", CASA + "viaje.docx\\word\\document.xml", grupos(tarjeta("52")), REVISAR),
+    ("correo:contraseña", CASA + "nota.txt", "ana@" + "correo.es:" + CLAVE, REVISAR),
+    ("correo y contraseña debajo", CASA + "nota.txt", "Netflix\nana@" + "correo.es\n" + CLAVE + "\n", REVISAR),
+    ("correo y «pass»", CASA + "nota.txt", "ana@" + "correo.es pass trebol92", REVISAR),
+    ("correo y «contra» debajo", CASA + "nota.txt", "correo: ana@" + "correo.es\r\ncontra: trebol92", REVISAR),
+    ("correo y contraseña en un Excel", CASA + "a.xlsx\\xl\\sharedStrings.xml", "ana@" + "correo.es\nTr3bol92", REVISAR),
+    ("tarjeta con el código dos líneas más abajo", CASA + "nota.txt", "visa\n" + grupos(tarjeta("45")) + "\n12/29\nCVV: 123", URGENTE),
+    ("cuenta de banco", CASA + "nota.txt", "mi cuenta " + CUENTA, REVISAR),
+    ("cuenta de banco en grupos", CASA + "nota.txt", " ".join(CUENTA[i:i + 4] for i in range(0, 24, 4)) + " Ana", REVISAR),
+    ("cuenta de banco en un JSON", WEB + "a.json", '{"iban":"' + CUENTA + '"}', REVISAR),
+    ("cuenta de otro país", CASA + "nota.txt", iban("DE", "50010517" + "5407324931"), REVISAR),
+    ("nota suelta con un hueco en medio", CASA + "nota.txt", "Netflix\nana@" + "correo.es\n\n\nTrebol92\n", REVISAR),
+    ("nota suelta con otra línea en medio", CASA + "nota.txt", "ana@" + "correo.es\nplan familiar\nTrebol92", REVISAR),
+    ("nota suelta sin mayúsculas", CASA + "nota.txt", "ana@" + "correo.es\ntrebol92", REVISAR),
+    ("nota suelta con «contra» y solo letras", CASA + "nota.txt", "ana@" + "correo.es\nplan familiar\ncontra: trebolverde", REVISAR),
+    ("varias cuentas en una nota", CASA + "nota.txt", "ana@" + "correo.es\n600123456\neva@" + "correo.es\nTrebol92", REVISAR),
     ("GitHub de una aplicación", WEB + "a.txt", github(tipo="s"), URGENTE),
 ]
 
@@ -188,6 +234,41 @@ FALSOS = [
     ("enlace a un esquema", WEB + "s.json", '{"secret":"#/definitions/secret-v1-2026"}'),
     ("reCAPTCHA de pruebas", WEB + "a.yml", "secret_key: 6LeIxAcTAAAAAGG-" + "vFI1TnRWxMZNFuojJ4WifJWe"),
     ("método de acceso", WEB + "a.json", '{"token_endpoint_auth_method":"client_secret_basic"}'),
+    ("Google en una web guardada", CASA + "Reloj - Tienda_files\\iframe.js.descarga", 'k="AI' + "za" + azar(35) + '"'),
+    ("código de una web guardada", CASA + "Reloj - Tienda_files\\login.js", 'e.pass' + 'word="registro-clave-2"'),
+    ("página guardada", CASA + "Luz LED.html", "<!DOCTYPE html>\n<!-- saved from url=(0021)https://tienda.es/x -->\nrandomToken: \"" + azar(20) + '"'),
+    ("dirección en un comentario de Tcl", CASA + "http.tm", "# http://jschmoe:xyzzy@" + "www.bogus.net:8000/foo"),
+    ("clave de las pruebas de Python", "C:\\programa\\Lib\\test\\badcert.pem", PEM),
+    ("netrc de las pruebas de Python", "C:\\programa\\Lib\\test\\test_netrc.py", "machine a.com login log1 password pass1"),
+    ("documentación de Python", "C:\\programa\\Lib\\urllib2.py", "add_password(user='klem', passwd='kadidd!ehopper')"),
+    ("textos de un instalador", CASA + "0x0409.ini", "Password=Type the password"),
+    ("letras sueltas de un texto cifrado", CASA + "a.nb", "x81PWdBnD=" + azar(20)),
+    ("tarjeta de pruebas", CASA + "nota.txt", "tarjeta 4242 4242 4242 4242 cvv 123"),
+    ("tarjeta de pruebas de Stripe", WEB + "README.md", "card number: 4000 0025 0000 3155"),
+    ("tarjeta que no cuadra", CASA + "nota.txt", "visa " + grupos(tarjeta("45")[:-1] + "x").replace("x", "") + "a"),
+    ("tarjeta en una prueba", WEB + "tests\\datos.json", '{"card_number":"' + tarjeta("45") + '"}'),
+    ("identificador con largo de tarjeta", WEB + "a.json", '{"id":"' + tarjeta("45") + '"}'),
+    ("número de pedido", CASA + "nota.txt", "pedido " + tarjeta("45")),
+    ("cuenta de banco de un manual", CASA + "nota.txt", "IBAN ES91 2100 0418 4502 0005 1332"),
+    ("cuenta de banco que no cuadra", CASA + "nota.txt", "IBAN " + CUENTA[:-1] + str((int(CUENTA[-1]) + 1) % 10)),
+    ("matrícula o referencia", CASA + "nota.txt", "cuenta ES12 ABCD 1234"),
+    ("palabras que empiezan como «contra» y «pass»", CASA + "nota.txt", "ana@" + "correo.es\ncontratos-viejos\npassport2024x y más"),
+    ("«contra» en una frase", CASA + "nota.txt", "ana@" + "correo.es\ncontra reembolso"),
+    ("firma de un correo", CASA + "nota.txt", "ana@" + "correo.es\nTel. 600 123 456\nCalle Mayor 5\nwww.correo.es"),
+    ("contraseña demasiado lejos", CASA + "nota.txt", "ana@" + "correo.es\nuna\ndos\ntres\nTrebol92"),
+    ("versión debajo de un correo", CASA + "nota.txt", "ana@" + "correo.es\nv2.10.31"),
+    ("lista de referencias en un Excel", CASA + "a.xlsx\\xl\\sharedStrings.xml", "ana@" + "correo.es\nMadrid\nPedido2024A"),
+    ("número de tarjeta detrás de letras", CASA + "nota.txt", "ES12 " + grupos(tarjeta("45")) + " 1234"),
+    ("tarjeta tapada", CASA + "nota.txt", "visa **** **** **** 1938"),
+    ("dirección de Git", WEB + "a.txt", "git@" + "github.com:ana/web2.git"),
+    ("copiar a un servidor", WEB + "a.sh", "scp a ana@" + "web.es:copia2.zip"),
+    ("puerto de un servidor", WEB + "a.txt", "ana@" + "web.es:22022"),
+    ("correo y teléfono", CASA + "nota.txt", "ana@" + "correo.es\n600123456"),
+    ("correo y dirección", CASA + "nota.txt", "ana@" + "correo.es\nCalle Mayor 5B"),
+    ("tabla de pedidos", CASA + "a.csv", "correo;pedido;n\nana@" + "correo.es;Pedido12A;3"),
+    ("correo de ejemplo", WEB + "README.md", "ana@" + "example.com:Tr3bol92"),
+    ("correo en una frase", CASA + "nota.txt", "Escribe a ana@" + "correo.es: contesta en 24h"),
+    ("correo y huella", WEB + "a.txt", "ana@" + "correo.es:" + azar(32, HEX)),
     ("Google de relleno", WEB + "a.md", "AI" + "zaSyA1234567890abcdefghijklmnopqrstuv"),
     ("Discord de relleno", WEB + "a.md", "https://discord.com/api/webhooks/123456789012345678/" + string.ascii_letters + "0123456789"),
 ]

@@ -21,7 +21,7 @@ from functools import lru_cache
 from hashlib import blake2b
 from pathlib import Path
 
-from . import bases, contenido, historial, paquetes, papelera, rules
+from . import bases, contenido, historial, paquetes, papelera, personales, rules
 from .externos import system
 from .rules import CODE, CONFIG, EN_SU_SITIO, PROSE, REVISAR, URGENTE
 
@@ -50,6 +50,8 @@ CODE_EXT = set(
 PROSE_EXT = {".md", ".mdx", ".rst", ".jsonl", ".log"}
 CERT_EXT = {".pfx", ".p12", ".jks", ".keystore", ".ppk"}
 DOC_EXT = {".txt", ".md", ".csv", ".xlsx", ".xls", ".docx", ".doc", ".odt", ".ods", ".pdf", ".rtf"}
+NOTE_FILE = re.compile(r"(?i)\.(?:txt|rtf|docx?|odt)(?:[\\/]|$)")  # donde la gente apunta cosas
+OFFICE_FILE = re.compile(r"(?i)\.(?:docx|xlsx|pptx|od[tsp])[\\/]")  # lo de dentro de un documento de Office
 PASSWORD_FILE = re.compile(r"(?i)passwords?|contrase(?:ñ|n)as?|(?:^|[\W_])claves?(?:[\W_]|$)")
 PASSWORD_EXPORT = re.compile(
     r"(?i)^(?:bitwarden_export|lastpass_export|.*\.1pux$|(?:google |microsoft )?(?:chrome|edge|brave|firefox|opera)"
@@ -57,6 +59,15 @@ PASSWORD_EXPORT = re.compile(
 RECOVERY = re.compile(r"(?i)(?:recovery|backup|respaldo|recuperaci[oó]n|emergencia)[ _\-]?(?:codes?|keys?|kit)|"
                       r"(?:c[oó]digos?|claves?)[ _\-]de[ _\-](?:respaldo|recuperaci[oó]n|seguridad)|emergency[ _\-]kit")
 WALLET = re.compile(r"(?i)^(?:wallet\.dat|UTC--\d{4}-\d\d-\d\dT.*--[0-9a-f]{40})$")
+# «10 claves para invertir» es un libro. «Claves para entrar», sin el número, puede ser una lista de contraseñas.
+ADVICE = re.compile(r"(?i)(?:^|[\W_])(?:\d{1,3}|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)[ _\-]+claves[ _\-]+(?:para|del?)[ _\-]+[a-záéíóú]{4}")
+# Una web guardada con el navegador deja sus archivos en una carpeta «Título de la página_files». Lo que traen ya lo ve cualquiera que entre en ella.
+SAVED_WEB = re.compile(r"(?i)\.(?:descarga|download)$|[\\/][^\\/]* [^\\/]*_(?:files|archivos)[\\/](?:[^\\/.]+|[^\\/]+\.(?:js|css|html?))$")
+_SAVED_FROM = "<!-- saved from url=("
+# Las claves con las que Python se prueba a sí mismo. Vienen en cada instalación, iguales para todo el mundo.
+PYTHON_TESTS = re.compile(r"(?i)[\\/]test[\\/](?:certdata[\\/])?(?:badcert|badkey|keycert\d?|keycert\.passwd|ssl_key|ssl_key\.passwd|wrongcert)\.pem$")
+_BACKUP = re.compile(rb"TAPE|MSSQLBAK|PGDMP|SQLite format 3|.{4}Standard (?:Jet|ACE) DB", re.S)
+_SQL = re.compile(r"(?i)create table|insert into|(?:mysql|sql server|database) dump|drop table")
 EXAMPLE_FILE = re.compile(r"(?i)\.(?:example|sample|template|dist)(?:\.|$)|\.env\.(?:ejemplo)$")
 TEST_FILE = re.compile(r"(?i)[\\/](?:tests?|__tests__|specs?|fixtures|mocks?|examples?)[\\/]|[\\/]test_[^\\/]*$|\.(?:test|spec)\.")
 AI_CHAT = re.compile(r"(?i)[\\/]\.(?:claude[\\/](?:projects|file-history|history)|codex[\\/](?:sessions|history|archived)|"
@@ -173,7 +184,8 @@ def version() -> str:
     """Cambia cuando cambian los filtros: entonces hay que volver a mirarlo todo."""
     here = Path(__file__).parent
     return blake2b(b"".join((here / f).read_bytes() for f in
-                            ("rules.py", "scanner.py", "huecos.py", "historial.py", "contenido.py", "bases.py", "papelera.py", "paquetes.py")),
+                            ("rules.py", "scanner.py", "huecos.py", "historial.py", "contenido.py", "bases.py", "papelera.py", "paquetes.py",
+                             "personales.py")),
                    digest_size=8).hexdigest()
 
 
@@ -264,7 +276,7 @@ def _session_or_export(text: str, path: str, ext: str) -> tuple[str, str, str] |
     return None
 
 
-_MANUAL_HOST = re.compile(r"(?i)(?:[\w\-]+\.)*(?:(?:example|ejemplo)\.(?:com|org|net|es)|[\w\-]+\.(?:example|invalid))(?![\w\-]|\.\w)")
+_MANUAL_HOST = re.compile(r"(?i)(?:[\w\-]+\.)*(?:(?:example|ejemplo|bogus)\.(?:com|org|net|es)|[\w\-]+\.(?:example|invalid))(?![\w\-]|\.\w)")
 _FIREBASE = re.compile(r"(?i)authDomain|firebaseapp\.com|firebasestorage|mobilesdk_app_id|GOOGLE_APP_ID")
 _JOINED = re.compile(r"[\"'][ \t]*\+")
 
@@ -283,6 +295,7 @@ def scan_text(text: str, path: str, area: str, spy=None) -> list[Finding]:
     low = text.replace("\u0130", "i").lower()  # la única letra que cambia de tamaño y descuadraría las posiciones
     history, chat, test = is_history(path), bool(AI_CHAT.search(path)), bool(TEST_FILE.search(path))
     style = PROSE if chat or ext in PROSE_EXT else CODE if ext in CODE_EXT else CONFIG
+    saved = bool(SAVED_WEB.search(path)) or ext in (".html", ".htm") and _SAVED_FROM in text[:3000]
     invented = test and ext in CODE_EXT  # las pruebas de un programa están llenas de contraseñas de mentira
     translated, local = bool(rules.TRANSLATION.search(path)), bool(rules.COMPOSE.search(path))
     taken: list[tuple[int, int]] = []  # siempre en orden y sin solaparse
@@ -328,11 +341,15 @@ def scan_text(text: str, path: str, area: str, spy=None) -> list[Finding]:
             value = m.group(rule.group)
             rule_id, guide, severity = rule.id, rule.guide, rule.severity
             if rule_id == "private_key":
+                if PYTHON_TESTS.search(path):
+                    continue
                 if guide == "private_key" and EXPECTED.search(path) and rules.ssh_is_open(text[m.start():m.start() + 400]):
                     rule_id = guide = "ssh_open"
             elif rules.is_placeholder(value) or rule_id == "seed" and not rules.is_seed(value):
                 continue
             elif rules.is_impossible(rule_id, value) or guide in ("token", "cloud") and rule_id not in ("jwt", "docker") and rules.is_filler(value):
+                continue
+            elif rule_id == "google" and saved or rule_id == "netrc" and invented:
                 continue
             elif rule_id == "google" and _FIREBASE.search(text, max(0, m.start() - 1500), m.end() + 1500):
                 rule_id, severity = "google_web", REVISAR
@@ -356,7 +373,7 @@ def scan_text(text: str, path: str, area: str, spy=None) -> list[Finding]:
                     severity = REVISAR
             add(rule_id, guide, severity, *m.span(rule.group))
 
-    if not (EXAMPLE_FILE.search(name) or invented):
+    if not (EXAMPLE_FILE.search(name) or invented or saved):
         for var, value, quoted, start, end in rules.assignments(text, low):
             if quoted and _JOINED.match(text, end):
                 continue  # `"abc" + otra`: es un trozo, no una clave entera
@@ -364,6 +381,16 @@ def scan_text(text: str, path: str, area: str, spy=None) -> list[Finding]:
                 continue
             if rules.generic_is_real(var, value, quoted, style, test):
                 add("generic", "password", REVISAR, start, end, var=var)
+        if not test:  # en las pruebas de un programa, tarjetas y cuentas son inventadas
+            notes = ext in DOC_EXT or bool(OFFICE_FILE.search(path))
+            for start, end, coded in personales.cards(text, low, notes, text[:text.find("\n") + 1][:1000] if ext == ".csv" else ""):
+                add("card", "card", REVISAR, start, end)
+                if coded and "card" in found:  # basta con que una de las del archivo lo lleve
+                    found["card"].severity = URGENTE
+            for start, end in personales.ibans(text, low, notes):
+                add("iban", "iban", REVISAR, start, end)
+            for start, end in personales.accounts(text, notes and ext != ".csv", bool(NOTE_FILE.search(path))):
+                add("account", "account", REVISAR, start, end)
     return list(found.values())
 
 
@@ -380,16 +407,23 @@ def _file_findings(path: str, area: str) -> list[Finding]:
         return [Finding(path, "wallet_file", "wallet", REVISAR, area, reason=rules.reason("wallet_file"))]
     elif ext in DOC_EXT and RECOVERY.search(name) and ext != ".md":
         rule, severity = "recovery_codes", REVISAR
-    elif ext in DOC_EXT and PASSWORD_FILE.search(name):
+    elif ext in DOC_EXT and PASSWORD_FILE.search(name) and not ADVICE.search(name):
         rule, severity = "password_file", REVISAR
     elif ext in {".sql", ".dump", ".bak"} and EXPOSED_DIR.search(path):
         rule, severity = "dump", REVISAR
     return [Finding(path, rule, rule, severity, area, reason=rules.reason(rule))] if rule else []
 
 
+def _is_backup(path: str) -> bool:
+    """¿Guarda un .bak una base de datos? AutoCAD y otros programas usan la misma terminación para la copia de un dibujo."""
+    with open(path, "rb") as file:
+        head = file.read(65536)
+    return bool(_BACKUP.match(head) or _SQL.search(_decode(head) or ""))
+
+
 def _apply_location(f: Finding) -> Finding:
     """Ajusta la gravedad según la carpeta: no es lo mismo la nube que los registros de un juego."""
-    if CLOUD_DIR.search(f.path):
+    if CLOUD_DIR.search(f.path) and f.rule != "iban":  # un número de cuenta va en cada factura: ni en la nube es urgente
         f.severity = URGENTE
         f.note = "Está en una carpeta que se sincroniza con la nube, así que hay copias fuera de este PC."
     elif f.rule == "ssh_open":
@@ -550,6 +584,8 @@ class Worker:
         label = papelera.original(path) if trash else path  # en la papelera los archivos pierden el nombre
         place = (lambda f: _in_trash(f, path, label)) if trash else _apply_location
         found = _file_findings(label, area)
+        if label.lower().endswith(".bak") and found and not (info and info[2] & CLOUD_ONLY) and not _is_backup(path):
+            found = []
         out.findings += [place(f) for f in found]
         name = os.path.basename(path).lower()
         ext = os.path.splitext(name)[1]

@@ -1289,7 +1289,7 @@ class App(tk.Tk):
                      ("Es una opinión: puede equivocarse, porque no ve la clave.", "")] + parts
 
         def show(lines: list[str], known: list[str] = ()) -> None:
-            top = [("Qué clave es", "title"), *((line, "") for line in lines)] if lines else []
+            top = [("Qué tarjeta es" if f.rule == "card" else "Qué cuenta es" if f.rule == "iban" else "Qué clave es", "title"), *((line, "") for line in lines)] if lines else []
             top += [("Lo que sé de ella", "title"), *((line, "") for line in known)] if known else []
             text.set(*((part + "\n", tag) for part, tag in top + parts))
 
@@ -1374,7 +1374,9 @@ class App(tk.Tk):
             messagebox.showwarning("Chivato", str(e), parent=self)
             return
         self.store.solve(f)
-        if has_hint(f):
+        if f.rule == "card":
+            done += "\n\nSi alguien ha podido ver la tarjeta, bloquéala desde la aplicación de tu banco."
+        elif has_hint(f) and f.rule != "iban":  # una cuenta no se anula
             done += "\n\nSi la clave era real, anúlala también en su servicio: alguien podría tener una copia."
         messagebox.showinfo("Chivato", done, parent=self)
         self.show_results()

@@ -38,6 +38,31 @@ class Accuracy(unittest.TestCase):
             self.assertFalse(rules.is_filler(azar(40)))
 
 
+class ByName(unittest.TestCase):
+    """Avisos que salen por el nombre del archivo."""
+
+    def found(self, **files):
+        with tempfile.TemporaryDirectory() as folder:
+            desk = Path(folder) / "Desktop"
+            desk.mkdir()
+            for name, data in files.items():
+                (desk / name).write_bytes(data)
+            result = Scanner(processes=0).run([Area("pc", "pc", "", [folder])])
+            self.assertFalse(result.unreadable)
+            return {Path(f.path).name for f in result.findings}
+
+    def test_only_backups_of_a_database(self):
+        sql = "-- copia\nCREATE TABLE clientes (id int);".encode("utf-16")
+        self.assertEqual({"tienda.bak", "ventas.bak", "copia.bak"}, self.found(**{
+            "plano.bak": b"AC1032" + bytes(500), "carta.bak": b"Hola, Ana", "vacio.bak": b"",
+            "tienda.bak": b"TAPE" + bytes(500), "ventas.bak": sql, "copia.bak": b"PGDMP" + bytes(50)}))
+
+    def test_books_are_not_lists_of_passwords(self):
+        names = ("10 CLAVES PARA INVERTIR.pdf", "Las 5 claves del éxito.docx", "Mis claves.txt", "claves para administrar.txt", "10 claves.txt",
+                 "contraseñas.pdf")
+        self.assertEqual(set(names[2:]), self.found(**dict.fromkeys(names, b"x")))
+
+
 class Ignored(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
