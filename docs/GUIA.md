@@ -73,7 +73,8 @@ Si aun así se equivoca, abre el aviso y elige:
 | **Está bien, no avisar** | Descarta ese aviso. Si en el mismo archivo aparecen más claves, vuelve a salir |
 | **Descartar parecidos** | Descarta los de ese tipo, o todo lo que no sea urgente, en la carpeta del archivo o en su proyecto |
 
-Con **Descartar parecidos** tampoco verás los avisos nuevos de ese tipo en esa carpeta, aunque la clave sea de verdad. Si sale algo más grave, sí te avisa.
+Con **Descartar parecidos** tampoco verás los avisos nuevos de ese tipo en esa carpeta, aunque la clave sea de verdad. Sí te avisa
+si sale algo más grave, si la clave está en el historial de Git o si un proyecto puede ejecutar algo en tu PC.
 No se puede usar con el disco entero, tu carpeta personal, Descargas, el Escritorio ni la nube. **Ver descartados** lo recupera todo.
 
 ## Qué puede arreglar

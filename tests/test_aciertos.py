@@ -74,6 +74,10 @@ class Ignored(unittest.TestCase):
         kind, every = similar(found[0], str(tests)), similar(found[0], str(tests), True)
         self.assertEqual([True, True, False, False, False], [matches(kind, x) for x in found])
         self.assertEqual([True, True, True, False, False], [matches(every, x) for x in found])
+        other = f("web/pruebas/a.py")
+        other.guide = "git_history"
+        self.assertFalse(matches(kind, other))
+        self.assertFalse(matches(every, f("web/pruebas/tasks.json", "autorun")))
         store = Store(self.root / "memoria")
         store.record(Result(findings=found, areas=["pc"]))
         store.ignore_similar(kind)

@@ -177,18 +177,21 @@ class Store:
         return self.data["last"]
 
 
+_DANGER = {"autorun", "bad_package", "bad_extension"}  # pueden ejecutar algo en el PC: «todo» no los incluye
 _WEIGHT = {EN_SU_SITIO: 0, REVISAR: 1, URGENTE: 2}
 
 
 def similar(f: Finding, folder: str, any_kind: bool = False) -> dict:
     """La regla para descartar los avisos como este de una carpeta. Nunca tapa algo más grave que lo que se está descartando."""
-    return {"folder": folder, "rule": "*" if any_kind else f.rule, "most": REVISAR if any_kind else f.severity}
+    return {"folder": folder, "rule": "*" if any_kind else f.rule, "guide": f.guide, "most": REVISAR if any_kind else f.severity}
 
 
 def matches(rule: dict, f: Finding) -> bool:
     """¿Está este aviso entre los que descarta la regla?"""
     path, folder = f.path.lower(), rule["folder"].lower().rstrip("\\/")
-    return (rule["rule"] in ("*", f.rule) and _WEIGHT[f.severity] <= _WEIGHT[rule["most"]]
+    # Una contraseña en un archivo y la misma en el historial de Git comparten regla, pero son problemas distintos.
+    kind = f.rule not in _DANGER if rule["rule"] == "*" else (f.rule, f.guide) == (rule["rule"], rule["guide"])
+    return (kind and _WEIGHT[f.severity] <= _WEIGHT[rule["most"]]
             and (path == folder or path.startswith((folder + "\\", folder + "/"))))
 
 
@@ -201,8 +204,8 @@ def folders(f: Finding) -> list[str]:
     path = Path(f.path)
     if not path.is_absolute():  # un programa o una variable, no un archivo
         return []
-    first = path if path.is_dir() else path.parent
-    project = next((p for p in (first, *first.parents) if (p / ".git").exists()), first)
+    first = path if os.path.isdir(path) else path.parent
+    project = next((p for p in (first, *first.parents) if os.path.exists(p / ".git")), first)  # con os.path, una carpeta sin permiso no da error
     home = Path.home()
 
     def small(p: Path) -> bool:
