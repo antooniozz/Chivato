@@ -414,6 +414,8 @@ class Window(unittest.TestCase):
             self.assertFalse(file.exists())
             self.assertEqual([], self.app.store.findings())
             self.assertEqual("results", self.app.screen)
+            # Git puede seguir mirando la carpeta en segundo plano, y Windows no deja borrarla mientras tanto.
+            self.wait(lambda: not any(t.name.endswith("(read)") for t in threading.enumerate()), 20)
 
     def buttons(self):
         def walk(widget):
