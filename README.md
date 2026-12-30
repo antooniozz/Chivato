@@ -25,19 +25,20 @@ guardada en Git. Chivato las busca, te cuenta qué ha encontrado y te ayuda a ar
 
 ## Instalar
 
-Funciona en Windows 10 y 11, y se instala sin permisos de administrador.
+Descarga [Chivato-instalador.exe](https://github.com/antooniozz/Chivato/releases/latest/download/Chivato-instalador.exe) y ábrelo. Funciona en Windows
+10 y 11 de 64 bits, no pide permisos de administrador y no hace falta tener Python.
 
-1. Instala [Python 3.12 o superior](https://www.python.org/downloads/) y marca **Add python.exe to PATH**. Si ya lo tienes, pasa al siguiente.
-2. [Descarga Chivato](https://github.com/antooniozz/Chivato/archive/refs/heads/main.zip) y descomprime el ZIP en una carpeta que no vayas a borrar.
-3. Haz doble clic en **`instalar.cmd`**.
+> Windows avisará de que no conoce el programa, porque el instalador no está firmado. Para seguir, pulsa **Más información** y **Ejecutar de todas
+> formas**. Si prefieres comprobar antes que el archivo es el que crea GitHub con este código, compara su huella con la de `SHA256SUMS` o ejecuta
+> `gh attestation verify Chivato-instalador.exe --repo antooniozz/Chivato`.
 
-Ya puedes abrir **Chivato** desde el menú Inicio, o escribir `chivato` en una terminal nueva.
-
-> Puede que Windows te avise de que `instalar.cmd` viene de internet. Es normal desconfiar: tanto ese archivo como `instalar.ps1` son de texto y
-> puedes leerlos con el Bloc de notas antes de abrirlos. Lo que hacen es crear el acceso directo y añadir la carpeta `bin` a tu PATH.
+Para quitarlo, ve a **Configuración > Aplicaciones**. Eso también desactiva la protección automática. Lo que Chivato recuerda se queda en
+`%USERPROFILE%\.chivato`, por si quieres borrarlo también.
 
 <details>
-<summary>Con Git, o sin instalar nada</summary>
+<summary>Usarlo con tu propio Python</summary>
+
+Necesitas [Python 3.12 o superior](https://www.python.org/downloads/), con la opción **Add python.exe to PATH** marcada al instalarlo.
 
 ```powershell
 git clone https://github.com/antooniozz/Chivato.git
@@ -45,14 +46,10 @@ cd Chivato
 .\instalar.cmd
 ```
 
-Para probarlo sin instalarlo, desde la misma carpeta: `python -m chivato`.
+Crea el acceso directo del menú Inicio y el comando `chivato`. Con `.\instalar.cmd -Quitar` se deshace. Para probarlo sin instalar nada, ejecuta
+`python -m chivato`.
 
 </details>
-
-Para actualizarlo haz `git pull` o, si usaste el ZIP, descarga el nuevo y descomprímelo encima.
-
-Para quitarlo, ejecuta `.\instalar.cmd -Quitar` y borra la carpeta. Eso también desactiva la protección automática. Lo que Chivato recuerda se queda
-en `%USERPROFILE%\.chivato`, por si quieres borrarlo también.
 
 ## Empezar
 
@@ -122,9 +119,9 @@ La lista completa está en [Qué no hace](docs/GUIA.md#qué-no-hace).
 
 | Qué pasa | Qué hacer |
 | --- | --- |
-| «Falta Python» al instalar | Vuelve a abrir el instalador de Python, marca **Add python.exe to PATH** y repite |
-| `chivato` no se reconoce | Cierra la terminal y abre otra |
-| Has movido la carpeta y ya no se abre | Haz doble clic otra vez en `instalar.cmd` |
+| «Windows protegió su PC» | Pulsa **Más información** y **Ejecutar de todas formas** |
+| Usas tu propio Python y no lo encuentra | Vuelve a abrir el instalador de Python, marca **Add python.exe to PATH** y repite |
+| Usas tu propio Python y has movido la carpeta | Haz doble clic otra vez en `instalar.cmd` |
 | No mira el historial de Git | Instala [Git](https://git-scm.com/download/win). Lo demás funciona sin él |
 
 Si es otra cosa, [abre una incidencia](https://github.com/antooniozz/Chivato/issues) y cuéntame qué ha pasado. No pegues nunca una clave ni el
