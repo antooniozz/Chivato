@@ -52,7 +52,7 @@ class Programs(unittest.TestCase):
 class Samples(unittest.TestCase):
     def test_the_keys_used_to_try_the_installer_are_still_found(self):
         """El instalador se prueba en GitHub con una clave inventada. Si un filtro nuevo la descarta, que se sepa aquí."""
-        for name in ("comprobar.py", "probar.ps1"):
+        for name in ("comprobar.py", "probar.ps1", "anterior.py"):
             line = re.search(r"token = \"gh' \+ '(p_\w+)\"", (ROOT / "empaquetado" / name).read_text("utf-8"))
             self.assertEqual(["github"], [f.rule for f in scan_text(f'token = "gh{line[1]}"', "a.py", "")], name)
 
