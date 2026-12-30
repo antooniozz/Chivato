@@ -5,6 +5,15 @@ el segundo si hay novedades y el tercero si solo hay arreglos.
 
 ## [Sin publicar]
 
+### Mejor
+
+- **Menos ruido si programas o usas asistentes de IA:** ya no avisa de las claves inventadas de tus pruebas en las copias que guarda Claude, de las notas
+  de Claude que solo hablan de contraseñas en el título, de las bases de datos de Docker con la clave «prueba» ni de más textos de relleno.
+
+### Por dentro
+
+- Una prueba fallaba a veces en GitHub porque Git seguía usando su carpeta temporal.
+
 ## [0.3.0] - 2026-12-30
 
 ### Nuevo

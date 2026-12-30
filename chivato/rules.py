@@ -532,7 +532,7 @@ _BORING_NAME = re.compile(
 )
 _PLACEHOLDER = re.compile(
     r"(?i)example|ejemplo|changeme|change_me|cambiar|cambiame|placeholder|dummy|redacted|your[_\-]?|"
-    r"tu[_\-](?:clave|token|pass|contra)|x{4,}|\*{3,}|\.{3}|•|_here\b|^(?:password|passwd|secret|token|null|none|"
+    r"tu[_\-](?:clave|token|pass|contra|secret)|x{4,}|\*{3,}|\.{3}|•|_here\b|^(?:password|passwd|secret|token|null|none|"
     r"undefined|true|false|string|required|optional|contraseña)$|^(.)\1+$"
 )
 _REFERENCE = re.compile(
@@ -547,7 +547,7 @@ _HARMLESS = re.compile(
     r"(?i)^(?:sha\d{1,3}|md5)[:\-]|^(?:pbkdf2|argon2|bcrypt|scrypt)\w*\$|^(?:pk_(?:live|test)_|sb_publishable_|pk\.eyJ|phc_)|"
     r"^123e4567-e89b-|^550e8400-e29b-41d4-a716-446655440000$|"
     r"^6LeIxAcTAAAAA|"  # la de pruebas de reCAPTCHA
-    r"^kadidd!ehopper$|"  # la de la documentación de Python
+    r"^kadidd!ehopper$|^geheim\$parole$|"  # las de la documentación de Python
     r"^Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1|^C2y6yDjf5/R\+ob0N8A7Cgv30VRDJIWEHLM"  # las que traen los simuladores de Azure
 )
 # `"forgot_password": "Recuperar"` es el texto de un botón, y `password: varchar` el tipo de un campo.
@@ -570,9 +570,11 @@ COMPOSE = re.compile(r"(?i)[\\/](?:docker-)?compose[\w.\-]*\.ya?ml$")
 # Las de los tutoriales: `secret`, `postgres`, `admin123`, `mysecretpassword`...
 _TRIVIAL = re.compile(
     r"(?i)^(?:my|your|the|super|strong|some|new|old)?[_\-]?(?:secret|password|passwd|pass|pwd|admin|root|user|postgres|"
-    r"mysql|mongo|redis|minio|test|testing|demo|dev|local|guest|foo|bar|hunter|scott|tiger|abc|qwerty|hello)?[_\-]?"
+    r"mysql|mongo|redis|minio|test|testing|pruebas?|demo|dev|local|guest|foo|bar|hunter|scott|tiger|abc|qwerty|hello)?[_\-]?"
     r"(?:password|pass|pwd|key|token|secret|admin)?[_\-!@#]?(?:\d{0,3}|1234\d{0,5})[!@#]?$"
 )
+# `DB_PASSWORD=` vacía y, detrás, `SESSION_DRIVER=file`: lo que sigue es la variable siguiente, no la contraseña.
+_NEXT_VARIABLE = re.compile(r"[A-Z]+(?:_[A-Z]+)+=")
 # Dónde está escrito cambia lo que hace falta para creérselo.
 CONFIG, CODE, PROSE = "config", "code", "prose"
 
@@ -668,7 +670,7 @@ def generic_is_real(name: str, value: str, quoted: bool, style: str, test: bool 
     """Filtro contra falsos positivos: `password = getPassword()` no es una contraseña."""
     if _BORING_NAME.search(name) or is_placeholder(value):
         return False
-    if style == CODE and not quoted:
+    if not quoted and (style == CODE or _NEXT_VARIABLE.match(value)):
         return False
     if any(m[0] not in ("pwd", "PWD", "Pwd") for m in re.finditer(r"(?i)pwd", name)):
         return False  # tres letras de un texto cifrado, como «81PWdBnD»
