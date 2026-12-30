@@ -113,7 +113,7 @@ def _no_words(value: str) -> bool:
 
 def is_key(f: Finding, value: str) -> bool:
     """¿Se puede enviar su huella a GitGuardian? Solo si es larga y al azar."""
-    if f.rule in ("seed", "docker", "card"):  # una cartera, usuario con contraseña y una tarjeta
+    if f.rule in ("seed", "docker", "card", "iban"):  # una cartera, usuario con contraseña, una tarjeta y una cuenta
         return False
     return is_random(value) and (f.rule not in RULES or _no_words(value))
 

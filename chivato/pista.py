@@ -22,7 +22,7 @@ has_hint = has_value
 def mask(value: str) -> str:
     """Cuanto más corta es la clave, menos se enseña."""
     size = len(value)
-    if re.fullmatch(r"[\d -]{15,19}", value):  # una tarjeta se reconoce por el final, como en los recibos
+    if re.fullmatch(r"[\d -]{15,19}|[A-Z]{2}\d\d(?=.*\d{4}$)[A-Z\d -]{11,40}", value):  # una tarjeta o una cuenta se reconoce por el final, como en los recibos
         return "•" * 8 + value[-4:]
     if size >= 30 and value.startswith("eyJ"):  # los JWT empiezan todos igual: se enseña el final
         return "eyJ" + "•" * 8 + value[-4:] + f" ({size} caracteres)"

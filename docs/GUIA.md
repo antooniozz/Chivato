@@ -21,7 +21,7 @@ Aquí está el detalle de cada cosa. Si aún no lo has instalado, empieza por el
 | Dónde | Qué busca |
 | --- | --- |
 | **Tus archivos** | Claves de más de 40 servicios, contraseñas en configuración y código, direcciones con la contraseña dentro, claves privadas y SSH sin contraseña, certificados, listas de contraseñas y copias de bases de datos |
-| **Tarjetas y cuentas** | Números de tarjeta (Visa, Mastercard, American Express y Discover) y correos con su contraseña al lado o en la línea de abajo |
+| **Tarjetas y cuentas** | Tarjetas (Visa, Mastercard, American Express y Discover), cuentas de banco (IBAN) y correos con su contraseña al lado o, en una nota, hasta tres líneas más abajo |
 | **Historial de Git** | Todas las versiones antiguas de cada proyecto y sus submódulos, lo guardado en `stash` y los commits deshechos que Git aún conserva |
 | **Papelera** | Lo mismo que en tus archivos, con el nombre y la ruta que tenían antes de borrarlos |
 | **Comprimidos y documentos** | Dentro de ZIP, TAR, GZ, Word, Excel, PowerPoint y OpenDocument |
@@ -86,8 +86,9 @@ Con **Descartar parecidos** tampoco verás los avisos nuevos de ese tipo en esa 
 si sale algo más grave, si la clave está en el historial de Git o si un proyecto puede ejecutar algo en tu PC.
 No se puede usar con el disco entero, tu carpeta personal, Descargas, el Escritorio ni la nube. **Ver descartados** lo recupera todo.
 
-De una tarjeta solo enseña los cuatro últimos números, como en los recibos, y nunca la consulta en internet. Si un correo y su contraseña están muy
-separados, o la contraseña son solo letras, puede que no los relacione.
+De una tarjeta o una cuenta solo enseña los cuatro últimos números, como en los recibos, y nunca las consulta en internet. Una tarjeta sale como
+urgente si lleva cerca su código de seguridad o su PIN. Si un correo y su contraseña están a más de tres líneas, o la contraseña son solo letras y no
+pone al lado qué es, puede que no los relacione.
 
 ## Lo que sabe de cada clave
 

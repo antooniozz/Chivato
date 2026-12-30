@@ -55,7 +55,7 @@ def secrets(f: Finding):
             yield file, value, line, name, detail
 
 
-WITH_VALUE = {r.id for r in rules.RULES} - {"private_key"} | {"generic", "supabase_admin", "card", "account"}
+WITH_VALUE = {r.id for r in rules.RULES} - {"private_key"} | {"generic", "supabase_admin", "card", "iban", "account"}
 
 
 def has_value(f: Finding) -> bool:

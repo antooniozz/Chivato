@@ -155,7 +155,7 @@ En [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) cuento las decisiones de diseño
 | Archivo | Para qué |
 | --- | --- |
 | `scanner.py` | Reparte el trabajo entre procesos y analiza el texto |
-| `personales.py` | Tarjetas de banco y correos con su contraseña |
+| `personales.py` | Tarjetas, cuentas de banco y correos con su contraseña |
 | `rules.py` | Qué se busca, cómo se descartan los falsos avisos y cómo se explica |
 | `historial.py`, `papelera.py`, `contenido.py`, `bases.py` | Git, papelera, comprimidos, documentos y bases de datos |
 | `huecos.py` | Navegadores, programas, puertos y ajustes |

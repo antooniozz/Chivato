@@ -62,6 +62,13 @@ def grupos(numero: str) -> str:
     return " ".join(numero[i:i + 4] for i in range(0, 16, 4))
 
 
+def iban(pais: str, resto: str) -> str:
+    """Un número de cuenta inventado, con sus dos números de control bien calculados."""
+    control = 98 - int("".join(str(int(c, 36)) for c in resto + pais + "00")) % 97
+    return f"{pais}{control:02}{resto}"
+
+
+CUENTA = iban("ES", "2100" + azar(40, string.digits + "a").replace("a", "")[:16])
 CLAVE = "Tr3bol" + "-Verde!92"
 PEM = "-----BEGIN RSA " + "PRIVATE KEY-----\n" + azar(64) + "\n" + azar(64) + "\n-----END RSA " + "PRIVATE KEY-----\n"
 UUID = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
@@ -143,6 +150,16 @@ REALES = [
     ("correo y «pass»", CASA + "nota.txt", "ana@" + "correo.es pass trebol92", REVISAR),
     ("correo y «contra» debajo", CASA + "nota.txt", "correo: ana@" + "correo.es\r\ncontra: trebol92", REVISAR),
     ("correo y contraseña en un Excel", CASA + "a.xlsx\\xl\\sharedStrings.xml", "ana@" + "correo.es\nTr3bol92", REVISAR),
+    ("tarjeta con el código dos líneas más abajo", CASA + "nota.txt", "visa\n" + grupos(tarjeta("45")) + "\n12/29\nCVV: 123", URGENTE),
+    ("cuenta de banco", CASA + "nota.txt", "mi cuenta " + CUENTA, REVISAR),
+    ("cuenta de banco en grupos", CASA + "nota.txt", " ".join(CUENTA[i:i + 4] for i in range(0, 24, 4)) + " Ana", REVISAR),
+    ("cuenta de banco en un JSON", WEB + "a.json", '{"iban":"' + CUENTA + '"}', REVISAR),
+    ("cuenta de otro país", CASA + "nota.txt", iban("DE", "50010517" + "5407324931"), REVISAR),
+    ("nota suelta con un hueco en medio", CASA + "nota.txt", "Netflix\nana@" + "correo.es\n\n\nTrebol92\n", REVISAR),
+    ("nota suelta con otra línea en medio", CASA + "nota.txt", "ana@" + "correo.es\nplan familiar\nTrebol92", REVISAR),
+    ("nota suelta sin mayúsculas", CASA + "nota.txt", "ana@" + "correo.es\ntrebol92", REVISAR),
+    ("nota suelta con «contra» y solo letras", CASA + "nota.txt", "ana@" + "correo.es\nplan familiar\ncontra: trebolverde", REVISAR),
+    ("varias cuentas en una nota", CASA + "nota.txt", "ana@" + "correo.es\n600123456\neva@" + "correo.es\nTrebol92", REVISAR),
     ("GitHub de una aplicación", WEB + "a.txt", github(tipo="s"), URGENTE),
 ]
 
@@ -232,7 +249,16 @@ FALSOS = [
     ("tarjeta en una prueba", WEB + "tests\\datos.json", '{"card_number":"' + tarjeta("45") + '"}'),
     ("identificador con largo de tarjeta", WEB + "a.json", '{"id":"' + tarjeta("45") + '"}'),
     ("número de pedido", CASA + "nota.txt", "pedido " + tarjeta("45")),
-    ("cuenta de banco", CASA + "nota.txt", "ES12 " + grupos(tarjeta("45")) + " 1234"),
+    ("cuenta de banco de un manual", CASA + "nota.txt", "IBAN ES91 2100 0418 4502 0005 1332"),
+    ("cuenta de banco que no cuadra", CASA + "nota.txt", "IBAN " + CUENTA[:-1] + str((int(CUENTA[-1]) + 1) % 10)),
+    ("matrícula o referencia", CASA + "nota.txt", "cuenta ES12 ABCD 1234"),
+    ("palabras que empiezan como «contra» y «pass»", CASA + "nota.txt", "ana@" + "correo.es\ncontratos-viejos\npassport2024x y más"),
+    ("«contra» en una frase", CASA + "nota.txt", "ana@" + "correo.es\ncontra reembolso"),
+    ("firma de un correo", CASA + "nota.txt", "ana@" + "correo.es\nTel. 600 123 456\nCalle Mayor 5\nwww.correo.es"),
+    ("contraseña demasiado lejos", CASA + "nota.txt", "ana@" + "correo.es\nuna\ndos\ntres\nTrebol92"),
+    ("versión debajo de un correo", CASA + "nota.txt", "ana@" + "correo.es\nv2.10.31"),
+    ("lista de referencias en un Excel", CASA + "a.xlsx\\xl\\sharedStrings.xml", "ana@" + "correo.es\nMadrid\nPedido2024A"),
+    ("número de tarjeta detrás de letras", CASA + "nota.txt", "ES12 " + grupos(tarjeta("45")) + " 1234"),
     ("tarjeta tapada", CASA + "nota.txt", "visa **** **** **** 1938"),
     ("dirección de Git", WEB + "a.txt", "git@" + "github.com:ana/web2.git"),
     ("copiar a un servidor", WEB + "a.sh", "scp a ana@" + "web.es:copia2.zip"),

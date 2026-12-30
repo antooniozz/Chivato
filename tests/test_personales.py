@@ -11,8 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from chivato import arreglar, filtraciones, ia, personales, pista, report
 from chivato.fuentes import secrets
 from chivato.rules import REVISAR, URGENTE
-from chivato.scanner import scan_text
-from tests.casos import CASA, CLAVE, grupos, tarjeta
+from chivato.scanner import _apply_location, scan_text
+from tests.casos import CASA, CLAVE, CUENTA, grupos, tarjeta
 
 NOTA = CASA + "nota.txt"
 
@@ -58,8 +58,20 @@ class Personal(unittest.TestCase):
         self.assertEqual([], asked)
         self.assertNotIn("card", filtraciones.RULES)  # una tarjeta no se consulta en internet
 
+    def test_an_account_number_is_not_urgent_in_the_cloud(self):
+        """Va en todas las facturas. Tampoco sale entero en la pantalla ni se consulta en internet."""
+        found, = scan_text(f"IBAN {CUENTA}", "C:\\Users\\Ana\\OneDrive\\factura.txt", "")
+        self.assertEqual(("iban", REVISAR), (found.rule, _apply_location(found).severity))
+        self.assertEqual("•" * 8 + CUENTA[-4:], pista.mask(CUENTA))
+        self.assertFalse(filtraciones.is_key(found, CUENTA))
+
+    def test_only_the_password_is_marked_below(self):
+        text = "ana@" + "correo.es\r\n\r\n  contra: Trebol92\r\n"
+        self.assertEqual(["Trebol92"], [text[a:b] for a, b in personales.accounts(text, True, True)])
+
     def test_long_texts_do_not_hang(self):
         for text in ("visa " + "4539 " * 60_000, "@" * 300_000, "a@" + "b." * 150_000, "ana@" + "b-" * 150_000, "ana@correo.es" + " " * 300_000,
+                     "ana@correo.es\n" * 30_000, "ana@correo.es" + "\n" * 300_000, "ana@correo.es\n" + " \n" * 150_000, "ES12" * 80_000, "ES12 " * 60_000,
                      "ana@correo.es pass" + " \t" * 100_000):
             with self.subTest(text[:12]):
                 self.assertLess(self.seconds(text), 1.5)

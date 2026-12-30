@@ -50,6 +50,7 @@ CODE_EXT = set(
 PROSE_EXT = {".md", ".mdx", ".rst", ".jsonl", ".log"}
 CERT_EXT = {".pfx", ".p12", ".jks", ".keystore", ".ppk"}
 DOC_EXT = {".txt", ".md", ".csv", ".xlsx", ".xls", ".docx", ".doc", ".odt", ".ods", ".pdf", ".rtf"}
+NOTE_FILE = re.compile(r"(?i)\.(?:txt|rtf|docx?|odt)(?:[\\/]|$)")  # donde la gente apunta cosas
 OFFICE_FILE = re.compile(r"(?i)\.(?:docx|xlsx|pptx|od[tsp])[\\/]")  # lo de dentro de un documento de Office
 PASSWORD_FILE = re.compile(r"(?i)passwords?|contrase(?:ñ|n)as?|(?:^|[\W_])claves?(?:[\W_]|$)")
 PASSWORD_EXPORT = re.compile(
@@ -386,7 +387,9 @@ def scan_text(text: str, path: str, area: str, spy=None) -> list[Finding]:
                 add("card", "card", REVISAR, start, end)
                 if coded and "card" in found:  # basta con que una de las del archivo lo lleve
                     found["card"].severity = URGENTE
-            for start, end in personales.accounts(text, notes and ext != ".csv"):
+            for start, end in personales.ibans(text, low, notes):
+                add("iban", "iban", REVISAR, start, end)
+            for start, end in personales.accounts(text, notes and ext != ".csv", bool(NOTE_FILE.search(path))):
                 add("account", "account", REVISAR, start, end)
     return list(found.values())
 
@@ -420,7 +423,7 @@ def _is_backup(path: str) -> bool:
 
 def _apply_location(f: Finding) -> Finding:
     """Ajusta la gravedad según la carpeta: no es lo mismo la nube que los registros de un juego."""
-    if CLOUD_DIR.search(f.path):
+    if CLOUD_DIR.search(f.path) and f.rule != "iban":  # un número de cuenta va en cada factura: ni en la nube es urgente
         f.severity = URGENTE
         f.note = "Está en una carpeta que se sincroniza con la nube, así que hay copias fuera de este PC."
     elif f.rule == "ssh_open":
