@@ -16,8 +16,8 @@ from datetime import date
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import (abrir, arreglar, cebo, comprobar, emergencia, externos, filtraciones, freno, ia, nota, paquetes, repetidas, scanner,
-               vigilar)
+from . import (abrir, arreglar, cebo, comprobar, emergencia, externos, ficha, filtraciones, freno, ia, nota, paquetes, repetidas,
+               scanner, vigilar)
 from .lista import AlertList
 from .piezas import CopyText, LevelTile, MenuRow, NoteChart, number, plural, shorten
 from .pista import has_hint, hints, mask
@@ -1218,17 +1218,31 @@ class App(tk.Tk):
             parts = [("Qué opina Claude", "title"), (f"{ia.VERDICTS[said['opinion']]}. {said['motivo']}", ""), (said["solucion"], ""),
                      ("Es una opinión: puede equivocarse, porque no ve la clave.", "")] + parts
 
-        def show(lines: list[str]) -> None:
+        def show(lines: list[str], known: list[str] = ()) -> None:
             top = [("Qué clave es", "title"), *((line, "") for line in lines)] if lines else []
+            top += [("Lo que sé de ella", "title"), *((line, "") for line in known)] if known else []
             text.set(*((part + "\n", tag) for part, tag in top + parts))
 
         show(["Buscándola..."] if has_hint(f) else [])
         if has_hint(f):
-            self._find_hint(f, lambda lines: text.winfo_exists() and show(lines))
+            self._find_hint(f, lambda lines: text.winfo_exists() and (show(lines), self._know(f, text, lines, show)))
 
     def _find_hint(self, f: Finding, show) -> None:
         """Lee el archivo en otro hilo: puede ser grande o estar en Ubuntu."""
         self._in_background(lambda: hints(f) or ["Ya no la encuentro ahí: puede que la hayas cambiado o borrado."], show)
+
+    def _know(self, f: Finding, text, lines: list[str], show) -> None:
+        """Completa el aviso con la ficha de la clave. Va después de la pista porque pregunta a Git y tarda algo más."""
+        def ready(known: list) -> None:
+            if text.winfo_exists() and known[0] and text.yview()[0] == 0:  # si ya está leyendo más abajo, no se le mueve el texto
+                show(lines, known[0])
+
+        def work() -> list:
+            try:
+                return [ficha.about(f)]
+            except Exception:
+                return [[]]  # es un extra: si falla, el aviso se queda como estaba
+        self._in_background(work, ready)
 
     def _in_background(self, work, show) -> None:
         """Hace `work` en otro hilo y pasa su resultado a `show` en el de la ventana. Si falla, le pasa una frase."""

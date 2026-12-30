@@ -4,6 +4,7 @@ Aquí está el detalle de cada cosa. Si aún no lo has instalado, empieza por el
 
 - [Qué analiza](#qué-analiza)
 - [Cómo evita las falsas alarmas](#cómo-evita-las-falsas-alarmas)
+- [Lo que sabe de cada clave](#lo-que-sabe-de-cada-clave)
 - [Qué puede arreglar](#qué-puede-arreglar)
 - [Claves repetidas](#claves-repetidas)
 - [Tu nota](#tu-nota)
@@ -77,6 +78,16 @@ Si aun así se equivoca, abre el aviso y elige:
 Con **Descartar parecidos** tampoco verás los avisos nuevos de ese tipo en esa carpeta, aunque la clave sea de verdad. Sí te avisa
 si sale algo más grave, si la clave está en el historial de Git o si un proyecto puede ejecutar algo en tu PC.
 No se puede usar con el disco entero, tu carpeta personal, Descargas, el Escritorio ni la nube. **Ver descartados** lo recupera todo.
+
+## Lo que sabe de cada clave
+
+Al abrir un aviso, debajo del principio de la clave sale lo que Chivato ha podido averiguar sin conectarse a internet:
+
+- **De qué servicio es** y qué podría hacer quien la tenga.
+- **Si caduca.** Algunos tokens llevan la fecha escrita dentro.
+- **Cuándo se cambió el archivo** por última vez. Una clave de hace tres años seguramente ya no la usas.
+- **Si está subida.** En un proyecto de Git mira si la clave está en la copia de internet, por ejemplo en GitHub, tal como estaba la última vez que
+  subiste o descargaste algo. Si está subida, hay que anularla: borrarla ya no basta.
 
 ## Qué puede arreglar
 
