@@ -110,6 +110,8 @@ REALES = [
     ("contraseña que empieza por 12345678", WEB + ".env", "DB_PASSWORD=12345678Ab", REVISAR),
     ("dirección en un archivo de idioma", WEB + "it.yml", f"db: mysql://ana:{CLAVE}@db.empresa.com/x", URGENTE),
     ("servidor que se llama test", WEB + "a.py", f"'postgres://ana:{CLAVE}@test.empresa.com/x'", URGENTE),
+    ("dirección de un proyecto en tu PC", WEB + ".env", f"U=postgres://ana:{CLAVE}@db.miweb.test/x", REVISAR),
+    ("dirección que empieza como la de un manual", WEB + ".env", f"U=postgres://ana:{CLAVE}@example.com.mx/x", URGENTE),
     ("OpenAI junto a Firebase", WEB + "fb.js", "authDomain:'x' sk-" + "proj-" + azar(48), URGENTE),
     ("Google dentro de Firebase", WEB + "fb.js", "authDomain:'x' AI" + "za" + azar(35), REVISAR),
     ("GitHub de una aplicación", WEB + "a.txt", github(tipo="s"), URGENTE),

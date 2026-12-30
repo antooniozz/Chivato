@@ -48,9 +48,9 @@ class Ignored(unittest.TestCase):
         subprocess.run([historial.find_git(), "-C", str(self.root), "-c", "user.name=Ana", "-c", "user.email=ana@ejemplo.com",
                         "-c", "core.hooksPath=nada", *args], check=True, capture_output=True)
 
-    def env(self):
+    def env(self, name=".env"):
         found = Scanner(processes=0).run([Area("pc", "", "", [str(self.root)])]).findings
-        return next(f for f in found if f.path.endswith(".env") and f.guide != "git_history")
+        return next(f for f in found if Path(f.path).name == name and f.guide != "git_history")
 
     @unittest.skipUnless(historial.find_git(), "sin Git")
     def test_env_left_out_of_git(self):
@@ -61,6 +61,8 @@ class Ignored(unittest.TestCase):
         self.assertIn(".gitignore", self.env().note)
         (self.root / ".gitignore").write_text(".env\n", "utf-8")
         self.assertEqual(EN_SU_SITIO, self.env().severity)
+        (self.root / ".env.example").write_text("T=" + github(), "utf-8")
+        self.assertIn("inventado", self.env(".env.example").note)  # ese sí se sube: sobra la clave, no el archivo
         self.git("add", "-f", ".env")  # si ya está dentro, .gitignore no sirve de nada
         self.assertEqual(URGENTE, self.env().severity)
 

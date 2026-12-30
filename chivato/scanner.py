@@ -239,7 +239,7 @@ def _decode(data: bytes) -> str | None:
 
 
 _ESCAPE = re.compile(r"\\+[nrt]")
-_LOCAL_HOST = re.compile(r"(?i)localhost|127\.0\.0\.1|\[::1|host\.docker\.internal")
+_LOCAL_HOST = re.compile(r"(?i)localhost|[\w.\-]+\.test(?![\w.\-])|127\.0\.0\.1|\[::1|host\.docker\.internal")
 _PLAIN_HOST = re.compile(r"[\w\-]+(?![\w.\-])")  # sin puntos: el nombre de un contenedor
 _HAR = re.compile(r'(?i)"name"\s*:\s*"(?:cookie|set-cookie|authorization)"')
 _STORAGE = re.compile(r'"cookies"\s*:\s*\[\s*\{')
@@ -264,7 +264,7 @@ def _session_or_export(text: str, path: str, ext: str) -> tuple[str, str, str] |
     return None
 
 
-_MANUAL_HOST = re.compile(r"(?i)(?:[\w\-]+\.)*(?:(?:example|ejemplo)\.(?:com|org|net|es)|[\w\-]+\.(?:example|invalid|test))(?![\w\-])")
+_MANUAL_HOST = re.compile(r"(?i)(?:[\w\-]+\.)*(?:(?:example|ejemplo)\.(?:com|org|net|es)|[\w\-]+\.(?:example|invalid))(?![\w\-]|\.\w)")
 _FIREBASE = re.compile(r"(?i)authDomain|firebaseapp\.com|firebasestorage|mobilesdk_app_id|GOOGLE_APP_ID")
 _JOINED = re.compile(r"[\"'][ \t]*\+")
 
@@ -414,7 +414,9 @@ def _apply_git(found: list[Finding]) -> None:
             f.severity = EN_SU_SITIO
             f.note = "Git deja fuera este archivo, así que no se sube con el proyecto. Es el sitio correcto, solo no lo compartas."
         elif out is False:
-            f.note = "Git no deja fuera este archivo: si guardas el proyecto, la clave se guarda con él. Añádelo a .gitignore."
+            f.note = "Git no deja fuera este archivo: si guardas el proyecto, la clave se guarda con él. " + (
+                "Es un archivo de ejemplo, así que cambia la clave por un texto inventado."
+                if EXAMPLE_FILE.search(os.path.basename(f.path)) else "Añádelo a .gitignore.")
 
 
 def _in_trash(f: Finding, path: str, before: str) -> Finding:
