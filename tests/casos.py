@@ -73,8 +73,18 @@ CLAVE = "Tr3bol" + "-Verde!92"
 PEM = "-----BEGIN RSA " + "PRIVATE KEY-----\n" + azar(64) + "\n" + azar(64) + "\n-----END RSA " + "PRIVATE KEY-----\n"
 UUID = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
 
+COPIA = CASA + ".claude\\file-history\\0a1b\\2c3d@v2"  # Claude guarda aquí los archivos que cambia, sin su nombre
+PRUEBA = "    def test_entrar(self):\n        pass\n"
+
 # (qué es, archivo, texto, gravedad mínima)
 REALES = [
+    ("copia de un ajuste que guarda Claude", COPIA, 'db_pass' + 'word = "Gato-Pardo-3391"', REVISAR),
+    ("copia de un programa con una sola prueba", COPIA, PRUEBA + 'db_pass' + 'word = "Gato-Pardo-3391"', REVISAR),
+    ("clave de GitHub en la copia de una prueba", COPIA, PRUEBA + PRUEBA + 'token = "' + github() + '"', URGENTE),
+    ("contraseña de verdad en un Docker", WEB + "docker-compose.yml", "POSTGRES_PASS" + "WORD: prueba-Kx83mQ", REVISAR),
+    ("«prueba» en un ajuste que no es de Docker", WEB + "a.env", "DB_PASS" + "WORD=prueba", REVISAR),
+    ("contraseña con un igual dentro", WEB + "a.env", "DB_PASS" + "WORD=Kx83=mQ_7z", REVISAR),
+    ("contraseña que empieza por «tu»", WEB + "a.env", "DB_PASS" + "WORD=tu-Gato-3391", REVISAR),
     ("GitHub en el código", WEB + "a.py", f'T = "{github()}"', URGENTE),
     ("GitHub en una nota", CASA + "nota.txt", github(tipo="o"), URGENTE),
     ("GitHub pegada a otro texto", CASA + "nota.txt", github() + "abc", URGENTE),
@@ -165,6 +175,12 @@ REALES = [
 
 # (qué es, archivo, texto)
 FALSOS = [
+    ("copia de una prueba que guarda Claude", COPIA, PRUEBA + 'db_pass' + 'word = "Gato-Pardo-3391"\n' + PRUEBA),
+    ("copia de una prueba de JavaScript", COPIA, "it('entra', () => {\n  const pass" + "word = 'Gato-Pardo-3391'\n})\ntest('sale', () => {})"),
+    ("base de datos de prueba en este PC", WEB + "docker-compose.yml", "environment: { POSTGRES_PASS" + "WORD: prueba }"),
+    ("contraseña de la documentación de Python", "C:\\programa\\Lib\\urllib\\request.py", "user='klem',\npasswd='geheim$" + "parole')"),
+    ("relleno en español", WEB + "a.env", "DB_PASS" + "WORD=tu-secreto-local"),
+    ("contraseña vacía y la variable siguiente", WEB + "a.jsonl", "DB_PASS" + "WORD= SESSION_DRIVER=database2"),
     ("GitHub de relleno", WEB + "a.md", "gh" + "p_" + "1234567890" * 3 + "123456"),
     ("GitHub inventada", WEB + "tests\\test_a.py", 'T = "gh' + "p_" + "a8Kq2ZrT7mWx4LpV9sBn3YcD6fHj1GtE5uQo" + '"'),
     ("GitHub con el abecedario", WEB + "a.md", "gh" + "p_" + "abcdefghijklmnopqrstuvwxyz0123456789"),

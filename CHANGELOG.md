@@ -5,6 +5,17 @@ el segundo si hay novedades y el tercero si solo hay arreglos.
 
 ## [Sin publicar]
 
+## [0.3.1] - 2026-12-30
+
+### Mejor
+
+- **Menos ruido si programas o usas asistentes de IA:** ya no avisa de las claves inventadas de tus pruebas en las copias que guarda Claude, de las notas
+  de Claude que solo hablan de contraseñas en el título, de las bases de datos de Docker con la clave «prueba» ni de más textos de relleno.
+
+### Por dentro
+
+- Una prueba fallaba a veces en GitHub porque Git seguía usando su carpeta temporal.
+
 ## [0.3.0] - 2026-12-30
 
 ### Nuevo
@@ -57,7 +68,8 @@ el segundo si hay novedades y el tercero si solo hay arreglos.
 
 Primera versión publicada, con un instalador que no necesita Python ni permisos de administrador.
 
-[Sin publicar]: https://github.com/antooniozz/Chivato/compare/v0.3.0...develop
+[Sin publicar]: https://github.com/antooniozz/Chivato/compare/v0.3.1...develop
+[0.3.1]: https://github.com/antooniozz/Chivato/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/antooniozz/Chivato/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/antooniozz/Chivato/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/antooniozz/Chivato/releases/tag/v0.1.0
