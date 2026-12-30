@@ -41,8 +41,8 @@ Assert-That $stopped 'el freno para un guardado con una clave'
 
 Start-Process $menu
 $window = $null
-foreach ($i in 1..30) {
-    Start-Sleep 1
+foreach ($i in 1..150) {
+    Start-Sleep -Milliseconds 200
     $window = Get-Process pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$app*" -and $_.MainWindowTitle -eq 'Chivato' }
     if ($window) { break }
 }
@@ -51,7 +51,7 @@ $window | Stop-Process
 Start-Sleep 1
 
 $p = Start-Process "$app\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
-foreach ($i in 1..20) { if (Test-Path $app) { Start-Sleep 1 } }
+foreach ($i in 1..100) { if (Test-Path $app) { Start-Sleep -Milliseconds 200 } }
 Assert-That (-not (Test-Path $app) -and -not (Test-Path $menu)) 'al desinstalar no queda nada'
 Assert-That (-not (git config --global --get hook.chivato.command)) 'se quita el freno'
 Assert-That (-not (Get-ScheduledTask 'Chivato semanal' -ErrorAction SilentlyContinue)) 'se quita la revisión semanal'

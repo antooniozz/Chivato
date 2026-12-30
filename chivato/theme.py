@@ -2,6 +2,7 @@
 
 import math
 import tkinter as tk
+from functools import lru_cache
 from pathlib import Path
 from tkinter import ttk
 
@@ -22,6 +23,35 @@ def _mix(a: str, b: str, t: float) -> str:
     """Un color entre otros dos: con 0 sale el primero y con 1, el segundo."""
     pair = [(int(a[i:i + 2], 16), int(b[i:i + 2], 16)) for i in (1, 3, 5)]
     return "#" + "".join(f"{round(x + (y - x) * t):02x}" for x, y in pair)
+
+
+@lru_cache(None)
+def _pixels(n: int, fill: str, back: str, radius: int, border: str | None, width: int, check: str | None) -> list[list[str]]:
+    """Los colores de un rectángulo redondeado, punto a punto. Se guardan: al abrir otra ventana no hay que repetir la cuenta."""
+    half = n / 2
+
+    def segment(x, y, ax, ay, bx, by):
+        t = max(0, min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)))
+        return math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay))
+
+    rows = []
+    for j in range(n):
+        row = []
+        for i in range(n):
+            x, y = i + .5, j + .5
+            dx, dy = max(abs(x - half) - half + radius, 0), max(abs(y - half) - half + radius, 0)
+            inside = radius - math.hypot(dx, dy) if dx or dy else min(half - abs(x - half), half - abs(y - half))
+            if not (dx and dy):
+                inside = min(half - abs(x - half), half - abs(y - half))
+            color = fill
+            if border:
+                color = _mix(border, fill, max(0, min(1, inside - width + .5)))
+            if check:
+                d = min(segment(x, y, n * .27, n * .52, n * .44, n * .68), segment(x, y, n * .44, n * .68, n * .74, n * .34))
+                color = _mix(color, check, max(0, min(1, n * .075 - d + .5)))
+            row.append(_mix(back, color, max(0, min(1, inside + .5))))
+        rows.append(row)
+    return rows
 
 
 class Theme:
@@ -47,29 +77,7 @@ class Theme:
                  size: int | None = None, check: str | None = None) -> tk.PhotoImage:
         """Rectángulo redondeado con bordes suaves. Con `check` dibuja además una marca de verificación."""
         n = size or 2 * radius + 4
-        half = n / 2
-
-        def segment(x, y, ax, ay, bx, by):
-            t = max(0, min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2)))
-            return math.hypot(x - ax - t * (bx - ax), y - ay - t * (by - ay))
-
-        rows = []
-        for j in range(n):
-            row = []
-            for i in range(n):
-                x, y = i + .5, j + .5
-                dx, dy = max(abs(x - half) - half + radius, 0), max(abs(y - half) - half + radius, 0)
-                inside = radius - math.hypot(dx, dy) if dx or dy else min(half - abs(x - half), half - abs(y - half))
-                if not (dx and dy):
-                    inside = min(half - abs(x - half), half - abs(y - half))
-                color = fill
-                if border:
-                    color = _mix(border, fill, max(0, min(1, inside - width + .5)))
-                if check:
-                    d = min(segment(x, y, n * .27, n * .52, n * .44, n * .68), segment(x, y, n * .44, n * .68, n * .74, n * .34))
-                    color = _mix(color, check, max(0, min(1, n * .075 - d + .5)))
-                row.append(_mix(back, color, max(0, min(1, inside + .5))))
-            rows.append(row)
+        rows = [list(row) for row in _pixels(n, fill, back, radius, border, width, check)]
         if size is None:
             # Tk rellena repitiendo el centro de la imagen: si es de pocos píxeles, tarda segundos en pintar.
             c, extra = n // 2, 160

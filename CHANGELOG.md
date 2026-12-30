@@ -5,6 +5,10 @@ el segundo si hay novedades y el tercero si solo hay arreglos.
 
 ## [Sin publicar]
 
+### Por dentro
+
+- Las pruebas de GitHub se reparten entre más máquinas, para tardar menos.
+
 ## [0.2.0] - 2026-12-30
 
 ### Nuevo
