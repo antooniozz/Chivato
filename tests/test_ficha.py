@@ -5,6 +5,7 @@ import json
 import os
 import subprocess
 import unittest
+import zipfile
 
 from chivato import ficha, historial
 from chivato.rules import RULES
@@ -96,6 +97,21 @@ class Online(Case):
         self.commit(push=True)
         self.put(name, f'x = "{GITHUB}"\n')
         self.assertIn("No la veo", self.last())
+
+    def test_inside_a_zip_it_is_never_wrong(self):
+        self.project()
+        path = self.put("web/a.zip", b"")
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("a.txt", GITHUB)
+        self.assertNotIn("subi", self.last())  # no se puede saber, así que no se dice
+        self.commit(push=True)
+        self.assertIn("Ya está subida", self.last())
+
+    def test_other_encodings(self):
+        self.project()
+        self.put("web/a.txt", f"clave ñ {GITHUB}".encode("utf-16"))
+        self.commit(push=True)
+        self.assertIn("Ya está subida", self.last())
 
     def test_project_without_copy_says_nothing(self):
         self.put("web/a.py", f'x = "{GITHUB}"\n')

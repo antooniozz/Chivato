@@ -154,7 +154,7 @@ class App(tk.Tk):
         last = self.store.last
         if last:
             row = tk.Frame(self.body, bg=BG)
-            row.pack(fill="x", pady=(self.px(16), self.px(8)))
+            row.pack(fill="x", pady=(self.px(12), self.px(8)))
             side = tk.Frame(row, bg=BG)
             side.pack(side="left")
             tk.Label(side, text="Última búsqueda", bg=BG, fg=TEXT, font=(FONT + " Semibold", 11), bd=0, pady=0).pack(anchor="w")

@@ -6,10 +6,10 @@ Todo sale del propio PC. Como la pista, solo va a la pantalla: ni a la memoria, 
 import os
 import time
 
-from . import historial, papelera
-from .fuentes import ENV, secrets
+from . import contenido, historial, papelera
+from .fuentes import ENV, extension, secrets
 from .rules import jwt_claims
-from .scanner import Finding
+from .scanner import Finding, _decode
 
 _AI = "gastar tu saldo o tu cuota y, según el servicio, ver lo que le has pedido"
 _MAIL = "enviar correos en tu nombre"
@@ -90,8 +90,14 @@ def online(f: Finding, values: list[str]) -> str:
     if not git_dir:
         return ""
     host = historial.remote_host(git_dir) or "internet"
-    wanted = [form for v in values for form in (v.encode("utf-8", "replace"), v.encode("utf-16-le", "replace"))]
-    if any(v in data for data in copies for v in wanted):
+    if extension(f.path) in contenido.CONTAINERS:  # comprimida no se puede buscar: solo se sabe si es el mismo archivo
+        with open(f.path, "rb") as file:
+            there = bool(copies) and file.read() in copies
+        if not there:
+            return ""
+    else:
+        there = any(v in text for text in map(_decode, copies) if text for v in values)
+    if there:
         return f"Ya está subida a {host}: quien pueda ver el proyecto puede verla. Anúlala, aunque la borres."
     return f"No la veo en lo último que se subió a {host}."
 
