@@ -60,7 +60,7 @@ flowchart LR
 
 GitHub comprueba cada cambio en su rama, antes de que llegue a `main`, y todo otra vez cada lunes, porque Windows, Python y Git también cambian.
 
-- **Pruebas:** todas, con `python -m tests`. En GitHub, una prueba saltada cuenta como fallo.
+- **Pruebas:** todas, con `python -m tests`. Cada versión de Python las reparte entre dos máquinas, para tardar menos. En GitHub, una prueba saltada cuenta como fallo.
 - **Instalador:** se crea y se usa en una máquina limpia. Instala la versión publicada, deja avisos y descartes, instala la nueva encima y comprueba
   que no se ha perdido nada. Después busca, para un guardado con el freno, abre la ventana y desinstala.
 - **Todo bien:** solo sale en verde si ha pasado lo anterior. Sin ella no se crea ninguna versión.

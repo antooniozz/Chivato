@@ -65,6 +65,23 @@ class Changelog(unittest.TestCase):
         self.assertEqual("", section("9.9.9", text))
 
 
+class Shares(unittest.TestCase):
+    def test_machines_run_every_test_once(self):
+        """Repartidas entre máquinas, ni se pierde una prueba ni se repite."""
+        from tests.__main__ import groups, share
+        parts = groups()
+        for count in (1, 2, 3):
+            mine = [p for i in range(count) for p in share(parts, f"{i + 1}/{count}")]
+            self.assertEqual(sorted(parts), sorted(mine))
+        for wrong in ("0/2", "3/2", "2", "a/b"):
+            self.assertRaises(SystemExit, share, parts, wrong)
+
+    def test_github_uses_every_share(self):
+        text = (ROOT / ".github/workflows/pruebas.yml").read_text("utf-8")
+        self.assertIn('parte: ["1/2", "2/2"]', text)
+        self.assertIn("-m tests ${{ matrix.parte }}", text)
+
+
 class Samples(unittest.TestCase):
     def test_the_keys_used_to_try_the_installer_are_still_found(self):
         """El instalador se prueba en GitHub con una clave inventada. Si un filtro nuevo la descarta, que se sepa aquí."""
