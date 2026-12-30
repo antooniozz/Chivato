@@ -70,7 +70,7 @@ página donde se hace.
 
 ## Qué hace
 
-Busca en tus archivos y en los sitios donde nadie mira: el historial de Git, la papelera, los ZIP, los documentos de Office, la terminal, los
+Busca en tus archivos y en los sitios donde nadie mira: el historial de Git, la papelera, los ZIP, los documentos de Office, las bases de datos, la terminal, los
 navegadores, las conversaciones con asistentes de IA y los ajustes de Windows. También entra en Ubuntu (WSL) si se lo pides. Reconoce las claves de más
 de 40 servicios.
 
@@ -108,7 +108,7 @@ informe, ni el JSON: son un mapa de tus claves.
 
 ## Límites
 
-Chivato no es un antivirus. Tampoco lee PDF, imágenes, RAR, 7z, comprimidos con contraseña ni bases de datos, así que si no encuentra nada no
+Chivato no es un antivirus. Tampoco lee PDF, imágenes, RAR, 7z ni comprimidos con contraseña, así que si no encuentra nada no
 significa que no haya nada.
 
 También se equivoca: a veces avisa de una clave que era un ejemplo. En ese caso pulsa **Está bien, no avisar** y no volverá a salir.
@@ -153,7 +153,7 @@ En [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) cuento las decisiones de diseño
 | --- | --- |
 | `scanner.py` | Reparte el trabajo entre procesos y analiza el texto |
 | `rules.py` | Qué se busca, cómo se descartan los falsos avisos y cómo se explica |
-| `historial.py`, `papelera.py`, `contenido.py` | Git, papelera, comprimidos y documentos |
+| `historial.py`, `papelera.py`, `contenido.py`, `bases.py` | Git, papelera, comprimidos, documentos y bases de datos |
 | `huecos.py` | Navegadores, programas, puertos y ajustes |
 | `abrir.py` | Ver la línea de una clave y abrir el archivo en el editor |
 | `arreglar.py` | Lo único que borra o cambia tus archivos |

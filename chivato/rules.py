@@ -128,7 +128,7 @@ GUIDES = {
     ),
     "ai_chat": Guide(
         "Clave en una conversación con una IA",
-        "Los asistentes como Claude, Codex o Gemini guardan en tu PC las conversaciones, y en esta parece haber una clave.",
+        "Los asistentes como Claude, Codex, Gemini u OpenCode guardan en tu PC las conversaciones, y en esta parece haber una clave.",
         "Queda escrita como texto normal, y las copias suelen acumularse durante meses.",
         (
             "Comprueba si la clave es real. Si lo es, cámbiala en su servicio.",

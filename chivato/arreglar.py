@@ -10,7 +10,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import papelera
+from . import bases, papelera
 from .fuentes import extension, has_value, secrets
 from .rules import EN_SU_SITIO
 from .scanner import CODE_EXT, EXPECTED, MAX_BYTES, Finding, _file_findings, is_history, scan_text
@@ -84,6 +84,8 @@ def fixes(f: Finding) -> list[Fix]:
                     "No afecta al programa: creará otros nuevos. ¿Sigo?")]
     if f.severity == EN_SU_SITIO or EXPECTED.search(f.path) or not _plain(f.path):
         return []
+    if extension(f.path) in bases.EXTENSIONS and f.guide != "trash":
+        return []  # borrar una base de datos por una clave es perder todo lo demás, y taparla a mano la rompe
     if f.guide in _BLANK and has_value(f):
         out.append(Fix("blank", "Tapar la clave", f"Voy a cambiar la clave por asteriscos dentro de «{name}». El resto del archivo "
                        "se queda igual.\n\nNo se puede deshacer. ¿Sigo?"))

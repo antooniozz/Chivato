@@ -21,7 +21,7 @@ from functools import lru_cache
 from hashlib import blake2b
 from pathlib import Path
 
-from . import contenido, historial, paquetes, papelera, rules
+from . import bases, contenido, historial, paquetes, papelera, rules
 from .externos import system
 from .rules import CODE, CONFIG, EN_SU_SITIO, PROSE, REVISAR, URGENTE
 
@@ -40,7 +40,7 @@ SKIP_NAMES = {"package-lock.json", "yarn.lock", "pnpm-lock.yaml", "composer.lock
 SKIP_EXT = set(
     ".png .jpg .jpeg .gif .webp .ico .bmp .tif .tiff .heic .psd .mp3 .wav .flac .ogg .mp4 .mkv .avi .mov .webm "
     ".zip .rar .7z .gz .tar .xz .iso .vhdx .exe .dll .msi .sys .so .pyd .pyc .class .jar .woff .woff2 .ttf .otf "
-    ".pdf .docx .xlsx .pptx .doc .xls .ppt .db .sqlite .sqlite3 .bin .dat .pak .map .svg .1pux .upk .bank .blend .fbx "
+    ".pdf .docx .xlsx .pptx .doc .xls .ppt .db .db3 .vscdb .sqlite .sqlite3 .bin .dat .pak .map .svg .1pux .upk .bank .blend .fbx "
     ".onnx .safetensors .parquet .node .wasm .lib .obj .pdb .o .a .apk .aab .dex .cab .mui .etl".split()
 )
 CODE_EXT = set(
@@ -60,7 +60,7 @@ WALLET = re.compile(r"(?i)^(?:wallet\.dat|UTC--\d{4}-\d\d-\d\dT.*--[0-9a-f]{40})
 EXAMPLE_FILE = re.compile(r"(?i)\.(?:example|sample|template|dist)(?:\.|$)|\.env\.(?:ejemplo)$")
 TEST_FILE = re.compile(r"(?i)[\\/](?:tests?|__tests__|specs?|fixtures|mocks?|examples?)[\\/]|[\\/]test_[^\\/]*$|\.(?:test|spec)\.")
 AI_CHAT = re.compile(r"(?i)[\\/]\.(?:claude[\\/](?:projects|file-history|history)|codex[\\/](?:sessions|history|archived)|"
-                     r"gemini[\\/].*[\\/]brain)")
+                     r"gemini[\\/].*[\\/]brain|local[\\/]share[\\/]opencode[\\/](?!auth\.json))")
 # Material que instalan los asistentes, lleno de ejemplos.
 AI_DOCS = re.compile(r"(?i)[\\/]\.(?:claude|codex|agents|gemini|copilot|opencode|cursor)[\\/](?:.*[\\/])?(?:plugins|skills)$")
 HISTORY_NAMES = {".bash_history", ".zsh_history", ".python_history", ".psql_history", ".mysql_history",
@@ -173,7 +173,7 @@ def version() -> str:
     """Cambia cuando cambian los filtros: entonces hay que volver a mirarlo todo."""
     here = Path(__file__).parent
     return blake2b(b"".join((here / f).read_bytes() for f in
-                            ("rules.py", "scanner.py", "huecos.py", "historial.py", "contenido.py", "papelera.py", "paquetes.py")),
+                            ("rules.py", "scanner.py", "huecos.py", "historial.py", "contenido.py", "bases.py", "papelera.py", "paquetes.py")),
                    digest_size=8).hexdigest()
 
 
@@ -565,7 +565,7 @@ class Worker:
         if attributes & CLOUD_ONLY:
             out.cloud_only += 1
             return
-        if size > (contenido.MAX_FILE if container else MAX_BYTES) and ext != ".har" and not is_history(path):
+        if size > (contenido.most(ext) if container else MAX_BYTES) and ext != ".har" and not is_history(path):
             out.too_big += 1
             return
         mark = fingerprint(path, size, mtime)
@@ -604,10 +604,11 @@ class Worker:
                     same.count += f.count
                     same.marks |= f.marks
                     same.names += [n for n in f.names if n not in same.names][:5 - len(same.names)]
-                where.setdefault(f.rule, []).append(name)
+                if name not in where.setdefault(f.rule, []):
+                    where[f.rule].append(name)
         if ext not in contenido.OFFICE:
             for rule, names in where.items():
-                found[rule].note = "Está dentro, en: " + ", ".join(names[:3]) + (" y otros." if len(names) > 3 else ".")
+                found[rule].note = ("Está dentro, en la tabla: " if ext in bases.EXTENSIONS else "Está dentro, en: ") + ", ".join(names[:3]) + (" y otros." if len(names) > 3 else ".")
         return list(found.values())
 
     def _git(self, task: Task, out: Batch) -> None:

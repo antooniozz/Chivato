@@ -5,6 +5,11 @@ el segundo si hay novedades y el tercero si solo hay arreglos.
 
 ## [Sin publicar]
 
+### Nuevo
+
+- **Bases de datos:** busca también dentro de los archivos SQLite (`.db`, `.sqlite`), sin modificarlos.
+- **OpenCode:** encuentra las claves que hayas pegado en sus conversaciones.
+
 ### Por dentro
 
 - Las pruebas de GitHub se reparten entre más máquinas, para tardar menos.
