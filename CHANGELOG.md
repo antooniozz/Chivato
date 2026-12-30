@@ -13,6 +13,10 @@ el segundo si hay novedades y el tercero si solo hay arreglos.
 - **Bases de datos:** busca también dentro de los archivos SQLite (`.db`, `.sqlite`), sin modificarlos.
 - **OpenCode:** encuentra las claves que hayas pegado en sus conversaciones.
 
+### Arreglado
+
+- **Borrar archivo:** ya no falla si lo pulsas justo cuando Chivato todavía lo está leyendo.
+
 ### Por dentro
 
 - Las pruebas de GitHub se reparten entre más máquinas, para tardar menos.

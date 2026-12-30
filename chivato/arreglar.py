@@ -7,6 +7,7 @@ los programas guardan sus claves y nunca borra una carpeta, salvo perfiles de na
 import os
 import stat
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -122,17 +123,26 @@ def _check(f: Finding, key: str) -> None:
 
 
 def _remove(path: str) -> None:
-    """Borra un archivo normal, aunque esté marcado como de solo lectura."""
+    """Borra un archivo normal, aunque esté marcado como de solo lectura.
+
+    Windows no deja borrar un archivo mientras alguien lo lee, y puede ser el propio Chivato preparando la ficha del aviso o el
+    antivirus. Suele durar un instante, así que insiste hasta un segundo antes de rendirse.
+    """
     if not _plain(path):
         raise CannotFix("No es un archivo normal, así que no lo toco.")
     try:
         os.remove(path)
     except PermissionError:
-        try:
-            os.chmod(path, stat.S_IWRITE)
-            os.remove(path)
-        except PermissionError:
-            raise CannotFix("Windows no me deja: seguramente lo está usando un programa. Ciérralo y prueba otra vez.") from None
+        for _ in range(20):
+            try:
+                os.chmod(path, stat.S_IWRITE)
+                os.remove(path)
+                return
+            except FileNotFoundError:
+                return  # se ha ido mientras tanto
+            except PermissionError:
+                time.sleep(.05)
+        raise CannotFix("Windows no me deja: seguramente lo está usando un programa. Ciérralo y prueba otra vez.") from None
 
 
 # --- arreglos -----------------------------------------------------------------
