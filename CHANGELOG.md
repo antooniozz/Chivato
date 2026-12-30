@@ -15,6 +15,11 @@ el segundo si hay novedades y el tercero si solo hay arreglos.
 - **Correo con su contraseña:** encuentra notas como `ana@correo.es:Trebol92`, aunque no ponga la palabra «contraseña».
 - **OpenCode:** encuentra las claves que hayas pegado en sus conversaciones.
 
+### Mejor
+
+- **Menos falsas alarmas en PC que no son de programadores:** ya no avisa de las webs guardadas con el navegador, de los planos `.bak` de AutoCAD,
+  de libros como «10 claves para invertir», de los archivos de prueba que trae Python ni del perfil de invitado de Chrome.
+
 ### Arreglado
 
 - **Borrar archivo:** ya no falla si lo pulsas justo cuando Chivato todavía lo está leyendo.

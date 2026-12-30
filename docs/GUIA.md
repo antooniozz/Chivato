@@ -68,6 +68,9 @@ Que algo parezca una clave no basta. Antes de avisar, Chivato descarta:
 - **Los números que no son de una tarjeta.** Tiene que cuadrar el número de control y hablarse de tarjetas cerca, o estar escrito en grupos de cuatro
   en un documento. Las tarjetas de prueba de los bancos no cuentan.
 - **Lo que va detrás de un correo y no parece una contraseña**, como un teléfono, una dirección o un archivo.
+- **Las páginas web guardadas.** Sus claves de Google y sus variables ya las ve cualquiera que entre en esa web. Si llevan una clave de otro
+  servicio, sí avisa.
+- **Los `.bak` que no son una base de datos**, como la copia de un plano de AutoCAD, y los libros del tipo «10 claves para invertir».
 - **Las contraseñas de fábrica de Docker**, como `postgres` en un `docker-compose.yml`.
 
 Dentro de una carpeta de pruebas, una clave privada sale como «por revisar» y no como urgente.

@@ -537,6 +537,7 @@ _HARMLESS = re.compile(
     r"(?i)^(?:sha\d{1,3}|md5)[:\-]|^(?:pbkdf2|argon2|bcrypt|scrypt)\w*\$|^(?:pk_(?:live|test)_|sb_publishable_|pk\.eyJ|phc_)|"
     r"^123e4567-e89b-|^550e8400-e29b-41d4-a716-446655440000$|"
     r"^6LeIxAcTAAAAA|"  # la de pruebas de reCAPTCHA
+    r"^kadidd!ehopper$|"  # la de la documentación de Python
     r"^Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1|^C2y6yDjf5/R\+ob0N8A7Cgv30VRDJIWEHLM"  # las que traen los simuladores de Azure
 )
 # `"forgot_password": "Recuperar"` es el texto de un botón, y `password: varchar` el tipo de un campo.
@@ -552,6 +553,7 @@ _TYPE = re.compile(r"(?i)varchar|integer|boolean|nullable|hidden|masked|encrypte
 # Textos traducidos: `locales/es/login.json`, `es-ES.json`...
 TRANSLATION = re.compile(
     r"(?i)[\\/](?:locales?|lang|languages|i18n|l10n|translations?|traducciones)[\\/]|"
+    r"[\\/]0x[0-9a-f]{4}\.ini$|"  # los textos de un instalador: 0x0409.ini es el inglés
     r"[\\/](?:es|en|fr|de|it|pt|ca|gl|eu|nl|pl|ru|ja|zh|ko|tr|ar|sv|da|fi|cs|hu|ro|uk)(?:[_\-][a-z]{2,4})?\.(?:json|ya?ml|php|[jt]s|po|properties)$"
 )
 COMPOSE = re.compile(r"(?i)[\\/](?:docker-)?compose[\w.\-]*\.ya?ml$")
@@ -658,6 +660,8 @@ def generic_is_real(name: str, value: str, quoted: bool, style: str, test: bool 
         return False
     if style == CODE and not quoted:
         return False
+    if any(m[0] not in ("pwd", "PWD", "Pwd") for m in re.finditer(r"(?i)pwd", name)):
+        return False  # tres letras de un texto cifrado, como «81PWdBnD»
     if (test or style == PROSE) and is_trivial(value):
         return False
     if re.search(r"(?i)password[_\-]?key$", name) and not re.search(r"\d", value):

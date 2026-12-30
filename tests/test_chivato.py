@@ -125,8 +125,11 @@ class Holes(unittest.TestCase):
             "d": {"location": 1, "manifest": {"name": "Normal"}, "active_permissions": {"api": ["storage"]}},
             "e": {"location": 4, "manifest": {"name": "Casera"}, "active_permissions": {"api": ["storage"]}}}}})
         old = self.put("Profile 1/Network/Cookies", "x")
+        guest = self.put("Guest Profile/Network/Cookies", "x")  # el del modo invitado no cuenta aunque sea viejo
+        self.put("Guest Profile/Preferences", {})
         self.put("Profile 1/Preferences", {})
         os.utime(old, (1, 1))
+        os.utime(guest, (1, 1))
         got = {f.rule: f.names for f in huecos.chromium("p", "Chrome", self.root)}
         self.assertEqual({"browser_session": ["Default"], "browser_old": ["Profile 1"], "extension": ["Poderosa"],
                           "unpacked": ["Casera"]}, got)
