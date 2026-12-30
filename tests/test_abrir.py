@@ -109,7 +109,7 @@ class Lines(unittest.TestCase):
         f.path = str(self.root / "a.log")
         start = time.monotonic()
         self.assertEqual(1, len({p.rows[0][1] for p in abrir.places(f)[20:21]}))
-        self.assertLess(time.monotonic() - start, 20)
+        self.assertLess(time.monotonic() - start, 5)
 
 
 if __name__ == "__main__":
