@@ -56,6 +56,8 @@ jobs:
         run: |
           $version = python -c "import chivato; print(chivato.__version__)"
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") { throw "La etiqueta no coincide con la versión $version" }
+          python empaquetado/novedades.py $version
+          if ($LASTEXITCODE) { exit 1 }
           python empaquetado/preparar.py
           if ($LASTEXITCODE) { exit 1 }
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DVersion=$version" empaquetado\instalador.iss
@@ -120,6 +122,8 @@ jobs:
         with:
           subject-path: dist/Chivato-instalador.exe
       # Es un borrador: solo se hace público cuando alguien pulsa "Publish".
-      - run: gh release create "$GITHUB_REF_NAME" --draft --title "Chivato $GITHUB_REF_NAME" --generate-notes dist/Chivato-instalador.exe dist/SHA256SUMS
+      - run: |
+          python3 empaquetado/novedades.py "${GITHUB_REF_NAME#v}" > novedades.md
+          gh release create "$GITHUB_REF_NAME" --draft --title "Chivato $GITHUB_REF_NAME" --notes-file novedades.md dist/Chivato-instalador.exe dist/SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,31 @@
+# Cambios
+
+Qué cambia en cada versión de Chivato. Los números siguen [SemVer](https://semver.org/lang/es/): el primero cambia si algo deja de ser compatible,
+el segundo si hay novedades y el tercero si solo hay arreglos.
+
+## [Sin publicar]
+
+### Nuevo
+
+- **Ver la línea:** enseña el trozo del archivo donde está la clave, con la línea marcada y las claves tapadas. Desde ahí se abre en VS Code o
+  Notepad++, en esa misma línea, o en el Bloc de notas.
+- **Descartar parecidos:** silencia un tipo de aviso en una carpeta o en un proyecto entero.
+- Los archivos `.env` que Git deja fuera salen como «en su sitio». Si no los deja fuera, el aviso lo dice.
+
+### Mejor
+
+- Muchas menos falsas alarmas: ya no avisa de claves de relleno, imposibles o públicas, ni de referencias, traducciones y huellas de archivos.
+- Una clave privada en una carpeta de pruebas sale como «por revisar», no como urgente.
+- En lo que se envía a Claude se tapa todo lo que tiene forma de clave, aunque no sea un aviso.
+
+### Por dentro
+
+- GitHub comprueba cada cambio antes de que llegue a `main`, y también que al actualizar no se pierda nada.
+- Todas las pruebas se pasan a la vez con `python -m tests`.
+
+## [0.1.0] - 2026-12-30
+
+Primera versión publicada, con un instalador que no necesita Python ni permisos de administrador.
+
+[Sin publicar]: https://github.com/antooniozz/Chivato/compare/v0.1.0...develop
+[0.1.0]: https://github.com/antooniozz/Chivato/releases/tag/v0.1.0

@@ -14,6 +14,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+import chivato
 from chivato import externos, historial, ia
 from chivato.scanner import scan_text
 
@@ -47,6 +48,21 @@ class Programs(unittest.TestCase):
             text = file.read_text("utf-8")
             for name in ("wsl.exe", "netstat", "schtasks.exe", "explorer", "powershell.exe"):
                 self.assertNotIn(f'["{name}"', text, file.name)
+
+
+class Changelog(unittest.TestCase):
+    def test_this_version_is_explained(self):
+        """Sin esto se podría publicar una versión sin decir qué cambia."""
+        sys.path.insert(0, str(ROOT / "empaquetado"))
+        self.addCleanup(sys.path.remove, str(ROOT / "empaquetado"))
+        from novedades import FILE, section
+        text = FILE.read_text("utf-8")
+        news = section(chivato.__version__, text)
+        self.assertTrue(news)
+        self.assertNotIn("## [", news)
+        self.assertNotIn("]: http", news)
+        self.assertIn(f"\n[{chivato.__version__}]: ", text)
+        self.assertEqual("", section("9.9.9", text))
 
 
 class Samples(unittest.TestCase):
