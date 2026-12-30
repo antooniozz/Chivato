@@ -40,9 +40,13 @@ Chivato lee archivos que pueden venir de cualquiera, así que no se fía de ning
 - Un repositorio puede traer trampas en su configuración. Por eso no usa órdenes de Git que ejecuten programas externos.
 - Windows busca los programas primero en la carpeta actual, y ahí podría haber un `git.exe` falso. `externos.py` da siempre la ruta completa.
 - Hay ZIP de pocos KB que ocupan gigas al abrirlos. Tienen topes por archivo y en total, y no se descomprime nada en el disco.
+- Una base de datos puede traer vistas y tablas que ejecutan algo al leerlas. Solo se leen las tablas normales, sin permiso para escribir y con tope
+  de trabajo.
 - Si un archivo está dañado, se apunta como «sin mirar» y la búsqueda sigue.
 - El nombre de un archivo puede llevar órdenes para la IA. Claude se abre sin herramientas y en una carpeta vacía, y su respuesta solo se enseña.
 - Al comprobar una clave no se siguen redirecciones, para que no acabe en otro servidor.
+- Una actualización es un programa que se va a ejecutar. Solo se descarga de GitHub y no se abre si su tamaño o su huella no son los que publica GitHub.
+  Eso evita una descarga dañada o cambiada por el camino, no que alguien entre en la cuenta del proyecto.
 - En el informe HTML todo el texto va escapado, y la página no puede cargar nada de internet.
 
 De lo que no protege es de un programa malicioso que ya esté funcionando con tu usuario, porque podría leer lo mismo que Chivato.
@@ -60,7 +64,7 @@ flowchart LR
 
 GitHub comprueba cada cambio en su rama, antes de que llegue a `main`, y todo otra vez cada lunes, porque Windows, Python y Git también cambian.
 
-- **Pruebas:** todas, con `python -m tests`. En GitHub, una prueba saltada cuenta como fallo.
+- **Pruebas:** todas, con `python -m tests`. Cada versión de Python las reparte entre dos máquinas, para tardar menos. En GitHub, una prueba saltada cuenta como fallo.
 - **Instalador:** se crea y se usa en una máquina limpia. Instala la versión publicada, deja avisos y descartes, instala la nueva encima y comprueba
   que no se ha perdido nada. Después busca, para un guardado con el freno, abre la ventana y desinstala.
 - **Todo bien:** solo sale en verde si ha pasado lo anterior. Sin ella no se crea ninguna versión.

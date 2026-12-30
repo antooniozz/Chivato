@@ -6,6 +6,7 @@ Se dibuja en un solo lienzo en vez de crear decenas de piezas de Tkinter: así a
 import os
 import re
 import tkinter as tk
+import unicodedata
 from tkinter import font as tkfont
 
 from .rules import GUIDES
@@ -14,10 +15,10 @@ from .theme import CARD, FONT, HOVER, LEVELS, LINE, MAIN, MUTED, TEXT, Theme
 
 ICONS = "Segoe MDL2 Assets"  # viene con Windows 10 y 11
 _GLYPHS = {
-    "\ue8d7": "token cloud private_key ssh_open", "\ue72e": "password password_file password_export weak_store autologon",
+    "\ue8d7": "token cloud private_key ssh_open", "\ue72e": "password account password_file password_export weak_store autologon",
     "\ue71b": "url", "\ue81c": "history git_history", "\ue74d": "trash", "\ue8bd": "ai_chat", "\ue8a5": "log dump",
     "\ueb95": "certificate", "\ue774": "browser_session browser_profile session_file", "\uea86": "extension unpacked",
-    "\ue713": "unsafe_setting remote_debug clipboard", "\ue968": "open_port share remote_desktop", "\ue8c7": "wallet",
+    "\ue713": "unsafe_setting remote_debug clipboard", "\ue968": "open_port share remote_desktop", "\ue8c7": "wallet card iban",
     "\ue8b7": "disk", "\ue7b8": "bad_package bad_extension", "\ue7ba": "autorun windows_weak", "\ue716": "app_session", "\ue8ec": "recovery_codes",
 }
 GLYPH = {guide: glyph for glyph, guides in _GLYPHS.items() for guide in guides.split()}
@@ -55,6 +56,21 @@ def describe(f: Finding) -> tuple[str, str]:
         return name, "En " + ", ".join(dict.fromkeys(_parts(n)[-1] for n in f.names[:3])) + (" y más" if len(f.names) > 3 else "")
     where = (["Ubuntu"] if linux else []) + ([folders[0], "…", *folders[-2:]] if len(folders) > 3 else folders)
     return name, " › ".join(where) or ("Tu carpeta personal" if home or linux else parts[0])
+
+
+def _plain(text: str) -> str:
+    """En minúsculas y sin tildes, para que «contrasena» encuentre «contraseña»."""
+    return "".join(c for c in unicodedata.normalize("NFD", text.lower()) if not unicodedata.combining(c))
+
+
+def search(findings: list[Finding], words: str) -> list[Finding]:
+    """Los avisos que tienen todas las palabras en el tipo, la ruta, los nombres o las notas."""
+    wanted = _plain(words).replace("/", "\\").split()
+    if not wanted:
+        return findings
+    return [f for f in findings for text in [_plain("\n".join(
+        (GUIDES[f.guide].title, f.rule, *f.names, f.note, *(p for one in (f, *f.also) for p in (one.path, one.shown)))).replace("/", "\\"))]
+        if all(word in text for word in wanted)]
 
 
 class AlertList(tk.Frame):

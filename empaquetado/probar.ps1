@@ -41,17 +41,35 @@ Assert-That $stopped 'el freno para un guardado con una clave'
 
 Start-Process $menu
 $window = $null
-foreach ($i in 1..30) {
-    Start-Sleep 1
+foreach ($i in 1..150) {
+    Start-Sleep -Milliseconds 200
     $window = Get-Process pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$app*" -and $_.MainWindowTitle -eq 'Chivato' }
     if ($window) { break }
 }
 Assert-That $window 'se abre la ventana desde el menú Inicio'
+
+# Actualizar desde la propia aplicación: el instalador espera a que se cierre la ventana y luego la vuelve a abrir.
+if ($Anterior) {
+    & "$app\python\python.exe" -I empaquetado\descargar.py $Anterior
+    Assert-That ($LASTEXITCODE -eq 0) 'descarga de GitHub la versión publicada y rechaza una que no cuadra'
+}
+$setup = Start-Process dist\Chivato-instalador.exe '/VERYSILENT /NORESTART /CURRENTUSER /ABRIR=1' -PassThru
+Start-Sleep 3
+Assert-That (-not $setup.HasExited -and -not $window.HasExited) 'el instalador espera a que se cierre Chivato'
+$old = $window.Id
+$window | Stop-Process
+$window = $null
+foreach ($i in 1..300) {
+    Start-Sleep -Milliseconds 200
+    $window = Get-Process pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $old -and $_.Path -like "$app*" -and $_.MainWindowTitle -eq 'Chivato' }
+    if ($window) { break }
+}
+Assert-That $window 'al actualizar desde la aplicación se vuelve a abrir sola'
 $window | Stop-Process
 Start-Sleep 1
 
 $p = Start-Process "$app\unins000.exe" '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
-foreach ($i in 1..20) { if (Test-Path $app) { Start-Sleep 1 } }
+foreach ($i in 1..100) { if (Test-Path $app) { Start-Sleep -Milliseconds 200 } }
 Assert-That (-not (Test-Path $app) -and -not (Test-Path $menu)) 'al desinstalar no queda nada'
 Assert-That (-not (git config --global --get hook.chivato.command)) 'se quita el freno'
 Assert-That (-not (Get-ScheduledTask 'Chivato semanal' -ErrorAction SilentlyContinue)) 'se quita la revisión semanal'

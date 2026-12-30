@@ -34,23 +34,80 @@ def git_dirs(folder: str) -> list[str]:
     return [inside, *(str(p.parent) for p in Path(inside).glob("modules/*/HEAD"))]
 
 
+def _from(folder: str) -> list[str]:
+    """Git trabajando desde una carpeta, el de Windows o el de Linux según dónde esté. Nada si no hay."""
+    m = _WSL.match(folder)
+    if m and _linux_git(m[1]):
+        return [system("wsl.exe"), "-d", m[1], "--exec", "env", *(f"{k}={v}" for k, v in _ENV.items()),
+                "git", *_OPTIONS, "-C", m[2].replace("\\", "/")]
+    git = find_git()
+    return [git, *_OPTIONS, "-C", folder] if git else []
+
+
 def ignored(path: str) -> bool | None:
     """¿Deja Git fuera este archivo? Nada si no está en un proyecto o no se puede saber. Si ya se subió, no lo deja fuera."""
     folder, name = os.path.split(path)
-    m = _WSL.match(folder)
+    order = _from(folder)
+    if not order:
+        return None
     try:
-        if m and _linux_git(m[1]):
-            order = [system("wsl.exe"), "-d", m[1], "--exec", "env", *(f"{k}={v}" for k, v in _ENV.items()),
-                     "git", *_OPTIONS, "-C", m[2].replace("\\", "/")]
-        elif git := find_git():
-            order = [git, *_OPTIONS, "-C", folder]
-        else:
-            return None
         code = subprocess.run([*order, "check-ignore", "-q", "--", name], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                               timeout=15, **_options()).returncode
     except (OSError, subprocess.SubprocessError):
         return None
     return {0: True, 1: False}.get(code)
+
+
+def _in_project(folder: str, *args: str) -> list[str]:
+    """Lo que contesta Git desde una carpeta de un proyecto, línea a línea. Nada si no hay Git o no es un proyecto."""
+    order = _from(folder)
+    if not order:
+        return []
+    try:
+        done = subprocess.run([*order, *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, timeout=15, **_options())
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return done.stdout.decode("utf-8", "replace").splitlines() if not done.returncode else []
+
+
+def branches(git_dir: str) -> list[str]:
+    """Las ramas de la copia de internet, tal como estaban la última vez que se subió o se descargó algo."""
+    try:
+        done = subprocess.run(_command(git_dir, "for-each-ref", "--format=%(refname)", f"--count={MAX_REFS}", "refs/remotes"),
+                              stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, timeout=15, **_options())
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return done.stdout.decode("utf-8", "replace").splitlines()
+
+
+def uploaded(git_dir: str, oid: str) -> bool:
+    """¿Está esa versión en alguna rama de la copia de internet?"""
+    try:
+        done = subprocess.run(_command(git_dir, "log", "--remotes", "-1", "--no-ext-diff", "--no-textconv", "--format=%h", f"--find-object={oid}"),
+                              stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, timeout=15, **_options())
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return bool(done.stdout.strip())
+
+
+def online_copies(path: str) -> tuple[str, list[bytes]]:
+    """(carpeta de Git, contenido del archivo en cada rama de internet). Sin copia en internet, nada."""
+    folder, name = os.path.split(path)
+    found = _in_project(folder, "rev-parse", "--path-format=absolute", "--git-common-dir", "--show-prefix")
+    if not found:
+        return "", []
+    git_dir, inside = found[0], found[1] if len(found) > 1 else ""
+    m = _WSL.match(folder)
+    if m and git_dir.startswith("/"):
+        git_dir = rf"\\wsl.localhost\{m[1]}" + git_dir.replace("/", "\\")
+    refs = branches(git_dir)
+    if not refs:
+        return "", []
+    oids = {line for ref in refs for line in _in_project(folder, "rev-parse", "--verify", "--quiet", f"{ref}:{inside}{name}")}
+    try:
+        return git_dir, [data for _, data in blobs(git_dir, sorted(oids))]
+    except (OSError, subprocess.SubprocessError):
+        return git_dir, []
 
 
 _WSL = re.compile(r"(?i)^\\\\wsl(?:\.localhost|\$)\\([^\\]+)(\\.*)$")

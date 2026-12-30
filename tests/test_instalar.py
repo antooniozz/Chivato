@@ -63,7 +63,26 @@ class Changelog(unittest.TestCase):
         self.assertNotIn("]: http", news)
         self.assertIn(f"\n[{chivato.__version__}]: ", text)
         self.assertEqual("", section("9.9.9", text))
+        split = "## [1.0.0] - 2026-01-01\n\n### Nuevo\n\n- **Uno:** frase\n  partida.\n- Dos.\n\nTexto\npartido.\n"
+        self.assertEqual("### Nuevo\n\n- **Uno:** frase partida.\n- Dos.\n\nTexto partido.", section("1.0.0", split))
         self.assertIn(f'\nversion = "{chivato.__version__}"\n', (ROOT / "pyproject.toml").read_text("utf-8"))
+
+
+class Shares(unittest.TestCase):
+    def test_machines_run_every_test_once(self):
+        """Repartidas entre máquinas, ni se pierde una prueba ni se repite."""
+        from tests.__main__ import groups, share
+        parts = groups()
+        for count in (1, 2, 3):
+            mine = [p for i in range(count) for p in share(parts, f"{i + 1}/{count}")]
+            self.assertEqual(sorted(parts), sorted(mine))
+        for wrong in ("0/2", "3/2", "2", "a/b"):
+            self.assertRaises(SystemExit, share, parts, wrong)
+
+    def test_github_uses_every_share(self):
+        text = (ROOT / ".github/workflows/pruebas.yml").read_text("utf-8")
+        self.assertIn('parte: ["1/2", "2/2"]', text)
+        self.assertIn("-m tests ${{ matrix.parte }}", text)
 
 
 class Samples(unittest.TestCase):

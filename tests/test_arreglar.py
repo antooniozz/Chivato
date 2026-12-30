@@ -47,6 +47,21 @@ class Case(unittest.TestCase):
 
 
 class Delete(Case):
+    @unittest.skipUnless(sys.platform == "win32", "solo Windows impide borrar un archivo abierto")
+    def test_waits_if_someone_is_reading_it(self):
+        p = self.put("a.txt", GITHUB)
+        f, = self.scan()
+        reader = open(p, "rb")
+        self.addCleanup(reader.close)
+        with self.assertRaises(CannotFix):  # no lo sueltan: se rinde y no se borra
+            arreglar.delete(f)
+        self.assertTrue(p.exists())
+        soon = threading.Timer(.2, reader.close)
+        soon.start()
+        self.addCleanup(soon.join)
+        arreglar.delete(f)  # lo sueltan enseguida, como cuando lo lee el propio Chivato
+        self.assertFalse(p.exists())
+
     def test_file_and_its_copies_in_the_bin(self):
         file, other = self.put("notas.txt", GITHUB), self.put("otro.txt", "hola")
         bin_ = "papelera/$Recycle.Bin/S-1/"

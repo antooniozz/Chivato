@@ -5,6 +5,34 @@ el segundo si hay novedades y el tercero si solo hay arreglos.
 
 ## [Sin publicar]
 
+## [0.3.0] - 2026-12-30
+
+### Nuevo
+
+- **Lo que sé de ella:** cada aviso dice de qué servicio es la clave, qué podría hacer quien la tenga, si caduca y si ya está subida a internet.
+- **Buscar:** si hay muchos avisos, una casilla los filtra según escribes, por archivo, carpeta o tipo.
+- **Actualizar desde Chivato:** pulsa «¿Hay una versión nueva?» en la pantalla inicial. Si dices que sí, la descarga, comprueba que es la original y la
+  instala. Sin pulsarlo no se conecta.
+- **Bases de datos:** busca también dentro de los archivos SQLite (`.db`, `.sqlite`), sin modificarlos.
+- **Tarjetas de banco:** avisa si hay un número de tarjeta escrito en un archivo. Si va con su código de seguridad, sale como urgente.
+- **Cuentas de banco:** avisa de los números de cuenta (IBAN) y comprueba que sean de verdad.
+- **Correo con su contraseña:** la encuentra pegada, como `ana@ejemplo.com:Trebol92`, o hasta tres líneas más abajo en una nota, aunque no ponga la
+  palabra «contraseña».
+- **OpenCode:** encuentra las claves que hayas pegado en sus conversaciones.
+
+### Mejor
+
+- **Menos falsas alarmas en PC que no son de programadores:** ya no avisa de las webs guardadas con el navegador, de los planos `.bak` de AutoCAD,
+  de libros como «10 claves para invertir», de los archivos de prueba que trae Python ni del perfil de invitado de Chrome.
+
+### Arreglado
+
+- **Borrar archivo:** ya no falla si lo pulsas justo cuando Chivato todavía lo está leyendo.
+
+### Por dentro
+
+- Las pruebas de GitHub se reparten entre más máquinas, para tardar menos.
+
 ## [0.2.0] - 2026-12-30
 
 ### Nuevo
@@ -29,6 +57,7 @@ el segundo si hay novedades y el tercero si solo hay arreglos.
 
 Primera versión publicada, con un instalador que no necesita Python ni permisos de administrador.
 
-[Sin publicar]: https://github.com/antooniozz/Chivato/compare/v0.2.0...develop
+[Sin publicar]: https://github.com/antooniozz/Chivato/compare/v0.3.0...develop
+[0.3.0]: https://github.com/antooniozz/Chivato/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/antooniozz/Chivato/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/antooniozz/Chivato/releases/tag/v0.1.0

@@ -7,10 +7,11 @@ los programas guardan sus claves y nunca borra una carpeta, salvo perfiles de na
 import os
 import stat
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import papelera
+from . import bases, papelera
 from .fuentes import extension, has_value, secrets
 from .rules import EN_SU_SITIO
 from .scanner import CODE_EXT, EXPECTED, MAX_BYTES, Finding, _file_findings, is_history, scan_text
@@ -42,7 +43,7 @@ SETTINGS = {"remote_desktop": "ms-settings:remotedesktop", "clipboard": "ms-sett
             "share": "ms-settings:network-advancedsettings"}
 # Avisos en los que el archivo entero sobra, o puede sobrar.
 _DELETE = {"recovery_codes", "wallet", "ai_chat", "log", "session_file", "password_export", "password_file", "dump", "trash", "certificate"}
-_LOOSE = {"password", "token", "cloud", "url", "private_key"}
+_LOOSE = {"password", "account", "card", "iban", "token", "cloud", "url", "private_key"}
 _BLANK = {"history", "ai_chat"}
 _RULES_BY_NAME = {"recovery_codes", "wallet_file", "certificate", "password_file", "password_export", "dump"}
 
@@ -84,6 +85,8 @@ def fixes(f: Finding) -> list[Fix]:
                     "No afecta al programa: creará otros nuevos. ¿Sigo?")]
     if f.severity == EN_SU_SITIO or EXPECTED.search(f.path) or not _plain(f.path):
         return []
+    if extension(f.path) in bases.EXTENSIONS and f.guide != "trash":
+        return []  # borrar una base de datos por una clave es perder todo lo demás, y taparla a mano la rompe
     if f.guide in _BLANK and has_value(f):
         out.append(Fix("blank", "Tapar la clave", f"Voy a cambiar la clave por asteriscos dentro de «{name}». El resto del archivo "
                        "se queda igual.\n\nNo se puede deshacer. ¿Sigo?"))
@@ -120,17 +123,26 @@ def _check(f: Finding, key: str) -> None:
 
 
 def _remove(path: str) -> None:
-    """Borra un archivo normal, aunque esté marcado como de solo lectura."""
+    """Borra un archivo normal, aunque esté marcado como de solo lectura.
+
+    Windows no deja borrar un archivo mientras alguien lo lee, y puede ser el propio Chivato preparando la ficha del aviso o el
+    antivirus. Suele durar un instante, así que insiste hasta un segundo antes de rendirse.
+    """
     if not _plain(path):
         raise CannotFix("No es un archivo normal, así que no lo toco.")
     try:
         os.remove(path)
     except PermissionError:
-        try:
-            os.chmod(path, stat.S_IWRITE)
-            os.remove(path)
-        except PermissionError:
-            raise CannotFix("Windows no me deja: seguramente lo está usando un programa. Ciérralo y prueba otra vez.") from None
+        for _ in range(20):
+            try:
+                os.chmod(path, stat.S_IWRITE)
+                os.remove(path)
+                return
+            except FileNotFoundError:
+                return  # se ha ido mientras tanto
+            except PermissionError:
+                time.sleep(.05)
+        raise CannotFix("Windows no me deja: seguramente lo está usando un programa. Ciérralo y prueba otra vez.") from None
 
 
 # --- arreglos -----------------------------------------------------------------

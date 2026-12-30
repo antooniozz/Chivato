@@ -89,6 +89,36 @@ GUIDES = {
             "Si es de un proyecto, asegúrate de que el archivo no se sube a Git.",
         ),
     ),
+    "account": Guide(
+        "Correo con su contraseña",
+        "Hay un correo y, muy cerca, lo que parece su contraseña.",
+        "Quien lo lea tiene las dos cosas que hacen falta para entrar en la cuenta. Además probará la misma pareja en otras webs.",
+        (
+            "Comprueba si es una contraseña tuya y de qué web es.",
+            "Cámbiala allí y en cualquier otro sitio donde uses la misma. Activa también la verificación en dos pasos.",
+            "Guarda la nueva en un gestor de contraseñas y borra esta de aquí.",
+        ),
+    ),
+    "iban": Guide(
+        "Número de cuenta del banco",
+        "Es un IBAN, el número que identifica una cuenta. Sale en facturas y contratos, así que muchas veces es normal que esté.",
+        "Solo con él no te pueden sacar dinero del cajero, pero sí intentar cobrarte un recibo o hacerse pasar por tu banco.",
+        (
+            "Mira si es tuyo o de otra persona, y si necesitas guardar este archivo.",
+            "Si está suelto en una nota con más datos tuyos, bórralo o guárdalo en un gestor de contraseñas.",
+            "Revisa los recibos de tu cuenta. Los que no reconozcas se pueden devolver desde tu banco.",
+        ),
+    ),
+    "card": Guide(
+        "Tarjeta de banco",
+        "Es un número que cumple la fórmula de las tarjetas de crédito y débito, escrito sin proteger.",
+        "Con el número, la caducidad y el código de seguridad se puede comprar por internet en tu nombre.",
+        (
+            "Comprueba si es una tarjeta tuya y si sigue en vigor.",
+            "Borra el número de aquí. Si necesitas tenerlo a mano, guárdalo en un gestor de contraseñas.",
+            "Si alguien ha podido verlo, bloquea la tarjeta desde la aplicación de tu banco y pide otra.",
+        ),
+    ),
     "url": Guide(
         "Dirección con la contraseña dentro",
         "Es una dirección de conexión (a una base de datos o una web) que lleva el usuario y la contraseña escritos.",
@@ -128,7 +158,7 @@ GUIDES = {
     ),
     "ai_chat": Guide(
         "Clave en una conversación con una IA",
-        "Los asistentes como Claude, Codex o Gemini guardan en tu PC las conversaciones, y en esta parece haber una clave.",
+        "Los asistentes como Claude, Codex, Gemini u OpenCode guardan en tu PC las conversaciones, y en esta parece haber una clave.",
         "Queda escrita como texto normal, y las copias suelen acumularse durante meses.",
         (
             "Comprueba si la clave es real. Si lo es, cámbiala en su servicio.",
@@ -517,6 +547,7 @@ _HARMLESS = re.compile(
     r"(?i)^(?:sha\d{1,3}|md5)[:\-]|^(?:pbkdf2|argon2|bcrypt|scrypt)\w*\$|^(?:pk_(?:live|test)_|sb_publishable_|pk\.eyJ|phc_)|"
     r"^123e4567-e89b-|^550e8400-e29b-41d4-a716-446655440000$|"
     r"^6LeIxAcTAAAAA|"  # la de pruebas de reCAPTCHA
+    r"^kadidd!ehopper$|"  # la de la documentación de Python
     r"^Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1|^C2y6yDjf5/R\+ob0N8A7Cgv30VRDJIWEHLM"  # las que traen los simuladores de Azure
 )
 # `"forgot_password": "Recuperar"` es el texto de un botón, y `password: varchar` el tipo de un campo.
@@ -532,6 +563,7 @@ _TYPE = re.compile(r"(?i)varchar|integer|boolean|nullable|hidden|masked|encrypte
 # Textos traducidos: `locales/es/login.json`, `es-ES.json`...
 TRANSLATION = re.compile(
     r"(?i)[\\/](?:locales?|lang|languages|i18n|l10n|translations?|traducciones)[\\/]|"
+    r"[\\/]0x[0-9a-f]{4}\.ini$|"  # los textos de un instalador: 0x0409.ini es el inglés
     r"[\\/](?:es|en|fr|de|it|pt|ca|gl|eu|nl|pl|ru|ja|zh|ko|tr|ar|sv|da|fi|cs|hu|ro|uk)(?:[_\-][a-z]{2,4})?\.(?:json|ya?ml|php|[jt]s|po|properties)$"
 )
 COMPOSE = re.compile(r"(?i)[\\/](?:docker-)?compose[\w.\-]*\.ya?ml$")
@@ -638,6 +670,8 @@ def generic_is_real(name: str, value: str, quoted: bool, style: str, test: bool 
         return False
     if style == CODE and not quoted:
         return False
+    if any(m[0] not in ("pwd", "PWD", "Pwd") for m in re.finditer(r"(?i)pwd", name)):
+        return False  # tres letras de un texto cifrado, como «81PWdBnD»
     if (test or style == PROSE) and is_trivial(value):
         return False
     if re.search(r"(?i)password[_\-]?key$", name) and not re.search(r"\d", value):
@@ -657,6 +691,9 @@ def generic_is_real(name: str, value: str, quoted: bool, style: str, test: bool 
 
 REASONS = {
     "generic": "Un nombre que suena a contraseña o clave va seguido de un valor que parece real.",
+    "card": "Tiene la longitud, el comienzo y el número de control de una tarjeta, y está escrito como tal o junto a palabras que hablan de ella.",
+    "iban": "Tiene la longitud que usa ese país y sus números de control cuadran.",
+    "account": "Junto a un correo, o unas líneas más abajo, hay un texto con la forma de una contraseña.",
     "google_web": "Es una clave de Google dentro de la configuración de Firebase. Esas van a la vista en las webs y las aplicaciones: "
                   "comprueba en Google Cloud que solo sirva para lo que usas.",
     "private_key": "Tiene la cabecera y el contenido de una clave privada.",

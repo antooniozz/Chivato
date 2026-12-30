@@ -24,7 +24,7 @@ _RANGE = "https://api.pwnedpasswords.com/range/"
 _EMAIL = "https://api.xposedornot.com/v1/breach-analytics?email="
 _KEYS = "https://api.hasmysecretleaked.com/v1/hashes"
 _SALT = hashlib.sha256(b"GitGuardian").digest()  # la pide el servicio, es pública
-RULES = {"generic", "url_password", "history_password", "wifi", "netrc", "nuget"}  # las que pone una persona, no un servicio
+RULES = {"generic", "account", "url_password", "history_password", "wifi", "netrc", "nuget"}  # las que pone una persona, no un servicio
 MOST = 100  # contraseñas distintas en una sola comprobación
 _DATA = {"passwords": "contraseña", "phone numbers": "teléfono", "physical addresses": "dirección", "dates of birth": "fecha de nacimiento",
          "government issued ids": "documento de identidad", "social security numbers": "documento de identidad", "credit cards": "tarjeta",
@@ -113,7 +113,7 @@ def _no_words(value: str) -> bool:
 
 def is_key(f: Finding, value: str) -> bool:
     """¿Se puede enviar su huella a GitGuardian? Solo si es larga y al azar."""
-    if f.rule in ("seed", "docker"):  # una cartera, y usuario con contraseña
+    if f.rule in ("seed", "docker", "card", "iban"):  # una cartera, usuario con contraseña, una tarjeta y una cuenta
         return False
     return is_random(value) and (f.rule not in RULES or _no_words(value))
 
