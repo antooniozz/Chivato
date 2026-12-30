@@ -21,9 +21,10 @@ from chivato.report import export_text, write_report
 from chivato.rules import URGENTE
 from chivato.scanner import Area, Scanner, scan_text
 from chivato.store import Store
+from tests.casos import github
 
 RND = "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5"
-GITHUB = "gh" + "p_" + RND
+GITHUB = github(RND[:30])
 PASSWORD = "Tr3bol-" + "Verde!92"
 
 
@@ -248,13 +249,13 @@ class Settings(Case):
 
 class MoreServices(unittest.TestCase):
     def test_each_service(self):
-        low, hexa = "a1b2c3d4e5" * 30, "0123456789abcdef" * 20
+        low, hexa = "a1b2c3d4e5" * 30, "7f3a91c04de852b6" * 20
         keys = {
             "openai": "sk-" + "proj-" + RND, "openrouter": "sk-" + "or-v1-" + hexa[:64], "groq": "gs" + "k_" + (RND * 2)[:52],
             "xai": "xa" + "i-" + (RND * 3)[:80], "perplexity": "pp" + "lx-" + (RND * 2)[:48], "replicate": "r8" + "_" + (RND * 2)[:37],
             "google_oauth": "GOC" + "SPX-" + RND[:28], "digitalocean": "do" + "p_v1_" + hexa[:64], "databricks": "da" + "pi" + hexa[:32],
             "netlify": "nf" + "p_" + (RND * 2)[:36], "supabase_token": "sb" + "p_" + hexa[:40], "pulumi": "pu" + "l-" + hexa[:40],
-            "tailscale": "tsk" + "ey-auth-" + RND, "grafana": "gl" + "sa_" + RND[:32] + "_" + hexa[:8], "newrelic": "NR" + "AK-" + "A1B" * 9,
+            "tailscale": "tsk" + "ey-auth-" + RND, "grafana": "gl" + "sa_" + RND[:32] + "_" + hexa[:8], "newrelic": "NR" + "AK-" + "K7Q2ZXW4T9LBM3VR8HJ5CNY6DPF",
             "docker_hub": "dck" + "r_pat_" + RND[:27], "pypi": "py" + "pi-AgEIcHlwaS5vcmc" + RND * 2, "rubygems": "ruby" + "gems_" + hexa[:48],
             "atlassian": "ATA" + "TT3" + (RND * 6)[:190], "notion": "nt" + "n_" + (RND * 2)[:46], "linear": "lin" + "_api_" + (RND * 2)[:40],
             "figma": "fi" + "gd_" + (RND * 2)[:40], "postman": "PM" + "AK-" + hexa[:24] + "-" + hexa[:34],

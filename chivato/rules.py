@@ -5,6 +5,7 @@ import json
 import math
 import re
 import time
+import zlib
 from dataclasses import dataclass
 
 URGENTE, REVISAR, EN_SU_SITIO = "urgente", "revisar", "en_su_sitio"
@@ -495,7 +496,8 @@ _PASSWORD_NAME = re.compile(r"(?i)passw|pwd|passphrase|contrase")
 _BORING_NAME = re.compile(
     r"(?i)(?:tokens|name|type|field|label|count|limit|length|size|url|uri|path|file|expir\w*|_at|placeholder|policy|"
     r"hash|algorithm|error|message|regex|pattern|input|title|text|hint|version|public[_\-]?key|_id|\.id|date|time|"
-    r"encryption|validators?|hashers?|required|broker|hash_token|csrf\w*|xsrf\w*|recovery_token)$|csrf|"
+    r"encryption|validators?|hashers?|required|broker|hash_token|csrf\w*|xsrf\w*|recovery_token|uuid|guid|ref|arn|(?-i:Id)|"
+    r"checksum|digest|fingerprint|huella|etag|sha\d{1,3}|md5)$|csrf|tokeniz|publicKeyToken|"  # las huellas sirven para comparar, no para entrar
     r"(?:NEXT_PUBLIC|EXPO_PUBLIC|REACT_APP|VITE|NUXT_PUBLIC|GATSBY)_"  # estas viajan al navegador: son públicas
 )
 _PLACEHOLDER = re.compile(
@@ -505,13 +507,39 @@ _PLACEHOLDER = re.compile(
 )
 _REFERENCE = re.compile(
     r"(?i)^[$%@&]|\$\{|\$\(|\{\{|^\{\w*\}|[<>()\[\]]|\benv[.:\[]|environ|getenv|^(?:/|[a-z]:\\|\.{1,2}/|https?://)|"
-    r"^\d{4}-\d\d-\d\d(?:[T ]|$)|^\\{0,4}[A-Za-z]+(?:\\{1,4}[A-Za-z]+)+$|::"  # fechas y nombres de clases
+    r"^\d{4}-\d\d-\d\d(?:[T ]|$)|^\\{0,4}[A-Za-z]+(?:\\{1,4}[A-Za-z]+)+$|::|"  # fechas y nombres de clases
+    r"^(?-i:(?:var|local|module|data|random_\w+|aws_\w+|azurerm_\w+|google_\w+)(?:\.[a-z_][a-z0-9_]*)+)$|^!(?:vault|ref|sub|getatt|secret|env|reference)\b|"
+    r"^(?:op|vault|ssm|secretsmanager|keyring|awssm|gcpsm|akv|file)://|^arn:aws|"  # guardadas en un gestor de claves
+    r"^[\w.\-]*[/\\][\w./\\\-]*\.(?:pem|key|crt|cer|p12|pfx|jks|json|ya?ml|txt|env|conf)$"  # la ruta de un archivo
 )
+# Valores que no abren nada: huellas, contraseñas ya cifradas, claves hechas para ser públicas y las de los manuales.
+_HARMLESS = re.compile(
+    r"(?i)^(?:sha\d{1,3}|md5)[:\-]|^(?:pbkdf2|argon2|bcrypt|scrypt)\w*\$|^(?:pk_(?:live|test)_|sb_publishable_|pk\.eyJ|phc_)|"
+    r"^123e4567-e89b-|^550e8400-e29b-41d4-a716-446655440000$|"
+    r"^6LeIxAcTAAAAA|"  # la de pruebas de reCAPTCHA
+    r"^Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1|^C2y6yDjf5/R\+ob0N8A7Cgv30VRDJIWEHLM"  # las que traen los simuladores de Azure
+)
+# `"forgot_password": "Recuperar"` es el texto de un botón, y `password: varchar` el tipo de un campo.
+# Palabras enteras y sin mayúsculas seguidas: EXCHANGE_PASSWORD o HELPDESK_PASSWORD sí son contraseñas.
+_FORM_NAME = re.compile(
+    r"(?:^|[_.\-]|(?<=[a-z])(?=[A-Z]))(?:[Ff]orgot|[Rr]eset|[Oo]lvid\w+?|[Rr]ecuperar|[Rr]establecer|[Cc]hange|[Cc]ambiar|[Ss]how|[Hh]ide|"
+    r"[Mm]ostrar|[Oo]cultar|[Cc]onfirm(?:ar)?|[Rr]epeat|[Rr]epetir|[Hh]elp|[Aa]yuda)(?=[_.\-A-Z]|$)"
+)
+# `#/definitions/secret`, `color.primary.500` o `TK_IDENTIFIER_01`: nombres de otras cosas, aunque sean largos.
+_IDENTIFIER = re.compile(r"#/|[a-z]+(?:\.(?:[a-z]+|\d{1,4})){2,}$|[A-Z]{2,}(?:_(?:[A-Z]+|\d{1,3}))+$")
+_ONLY_LETTERS = re.compile(r"[^\W\d_]+")
+_TYPE = re.compile(r"(?i)varchar|integer|boolean|nullable|hidden|masked|encrypted|sensitive")
+# Textos traducidos: `locales/es/login.json`, `es-ES.json`...
+TRANSLATION = re.compile(
+    r"(?i)[\\/](?:locales?|lang|languages|i18n|l10n|translations?|traducciones)[\\/]|"
+    r"[\\/](?:es|en|fr|de|it|pt|ca|gl|eu|nl|pl|ru|ja|zh|ko|tr|ar|sv|da|fi|cs|hu|ro|uk)(?:[_\-][a-z]{2,4})?\.(?:json|ya?ml|php|[jt]s|po|properties)$"
+)
+COMPOSE = re.compile(r"(?i)[\\/](?:docker-)?compose[\w.\-]*\.ya?ml$")
 # Las de los tutoriales: `secret`, `postgres`, `admin123`, `mysecretpassword`...
 _TRIVIAL = re.compile(
     r"(?i)^(?:my|your|the|super|strong|some|new|old)?[_\-]?(?:secret|password|passwd|pass|pwd|admin|root|user|postgres|"
-    r"mysql|mongo|redis|test|testing|demo|dev|local|guest|foo|bar|hunter|scott|tiger|abc|qwerty|hello)?[_\-]?"
-    r"(?:password|pass|pwd|key|token|secret)?[_\-!@#]?(?:\d{0,3}|1234\d{0,5})[!@#]?$"
+    r"mysql|mongo|redis|minio|test|testing|demo|dev|local|guest|foo|bar|hunter|scott|tiger|abc|qwerty|hello)?[_\-]?"
+    r"(?:password|pass|pwd|key|token|secret|admin)?[_\-!@#]?(?:\d{0,3}|1234\d{0,5})[!@#]?$"
 )
 # Dónde está escrito cambia lo que hace falta para creérselo.
 CONFIG, CODE, PROSE = "config", "code", "prose"
@@ -525,7 +553,31 @@ def entropy(value: str) -> float:
 
 def is_placeholder(value: str) -> bool:
     """¿Es un ejemplo o una referencia a otra variable, en vez de una clave de verdad?"""
-    return bool(_PLACEHOLDER.search(value) or _REFERENCE.search(value))
+    return bool(_PLACEHOLDER.search(value) or _REFERENCE.search(value) or _HARMLESS.search(value))
+
+
+def is_filler(value: str) -> bool:
+    """¿Está escrita a mano para rellenar? `ghp_1234567890...` o `abc123abc123abc123`: al azar no sale nunca."""
+    run = 1
+    for a, b in zip(value, value[1:]):
+        run = run + 1 if ord(b) - ord(a) == 1 or a == "9" and b == "0" else 1
+        if run == 8:
+            return True
+    m = re.search(r"(.{1,10}?)\1{3,}", value) if len(value) <= 100 else None  # las muy largas llevan rellenos propios
+    return bool(m and len(m[0]) >= 16)
+
+
+_BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+
+def is_impossible(rule: str, value: str) -> bool:
+    """Las claves de GitHub acaban en un número de control. Si no cuadra, GitHub nunca la ha creado."""
+    if rule != "github" or not re.fullmatch(r"gh[pousr]_[A-Za-z0-9]{36}", value):
+        return False
+    number = 0
+    for ch in value[-6:]:
+        number = number * 62 + _BASE62.index(ch)
+    return number != zlib.crc32(value[4:-6].encode())
 
 
 def is_trivial(value: str) -> bool:
@@ -544,9 +596,10 @@ def jwt_claims(token: str) -> dict:
 
 
 def harmless_jwt(claims: dict, path: str) -> bool:
-    """Caducado, la clave pública de Supabase o el token de muestra que trae la librería Cesium."""
+    """Caducado, de un manual, la clave pública de Supabase (o las de su versión de pruebas) o la muestra de la librería Cesium."""
     exp = claims.get("exp")
     return (isinstance(exp, (int, float)) and exp < time.time()
+            or claims.get("sub") == "1234567890" or claims.get("iss") == "supabase-demo"
             or claims.get("role") == "anon" and "supabase" in str(claims.get("iss"))
             or "cesium.com" in str(claims.get("iss")) and bool(re.search(r"(?i)[\\/]cesium[\\/]", path)))
 
@@ -573,6 +626,12 @@ def ssh_is_open(block: str) -> bool:
     return "ENCRYPTED" not in block[:200] and "PGP" not in block[:40]
 
 
+def looks_random(value: str) -> bool:
+    """¿Parece hecho por una máquina? Largo, sin espacios y con letras y números revueltos."""
+    return (len(value) >= 16 and " " not in value and entropy(value) >= 3.2
+            and bool(re.search(r"\d", value)) and bool(re.search(r"[A-Za-z]", value)))
+
+
 def generic_is_real(name: str, value: str, quoted: bool, style: str, test: bool = False) -> bool:
     """Filtro contra falsos positivos: `password = getPassword()` no es una contraseña."""
     if _BORING_NAME.search(name) or is_placeholder(value):
@@ -580,6 +639,10 @@ def generic_is_real(name: str, value: str, quoted: bool, style: str, test: bool 
     if style == CODE and not quoted:
         return False
     if (test or style == PROSE) and is_trivial(value):
+        return False
+    if re.search(r"(?i)password[_\-]?key$", name) and not re.search(r"\d", value):
+        return False  # el nombre de la casilla donde está, no la contraseña
+    if _TYPE.fullmatch(value) or _FORM_NAME.search(name) and _ONLY_LETTERS.fullmatch(value):
         return False
     if _PASSWORD_NAME.search(name):
         if " " in value and not re.search(r"\d", value):
@@ -589,12 +652,13 @@ def generic_is_real(name: str, value: str, quoted: bool, style: str, test: bool 
         if style == PROSE and not (value[0].isalnum() and re.search(r"[0-9]", value) and not re.search(r"[\\|`*]", value)):
             return False
         return " " not in value and bool(re.search(r"[^A-Za-z_.\-]", value))
-    return (len(value) >= 16 and " " not in value and entropy(value) >= 3.2
-            and bool(re.search(r"\d", value)) and bool(re.search(r"[A-Za-z]", value)))
+    return looks_random(value) and not is_filler(value) and not _IDENTIFIER.match(value)
 
 
 REASONS = {
     "generic": "Un nombre que suena a contraseña o clave va seguido de un valor que parece real.",
+    "google_web": "Es una clave de Google dentro de la configuración de Firebase. Esas van a la vista en las webs y las aplicaciones: "
+                  "comprueba en Google Cloud que solo sirva para lo que usas.",
     "private_key": "Tiene la cabecera y el contenido de una clave privada.",
     "ssh_open": "La cabecera de la clave indica que no está cifrada.",
     "url_password": "Hay una dirección con la forma usuario:contraseña@servidor.",

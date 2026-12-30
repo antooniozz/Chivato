@@ -28,6 +28,8 @@ flowchart LR
 | Las claves repetidas se comparan con un sello al azar, distinto en cada búsqueda | Permite agruparlas sin guardar nada que sirva para averiguarlas |
 | Solo `arreglar.py` borra o cambia archivos de la persona, y solo `comprobar.py` envía una clave entera | Lo delicado cabe en dos archivos cortos, fáciles de revisar |
 | Antes de borrar se vuelve a leer el archivo | Puede haber cambiado desde la búsqueda |
+| Los filtros se miden con casos inventados | Quitar una falsa alarma puede esconder una clave real. Así se ve en el momento |
+| Lo que se envía a Claude se tapa sin filtros | Aunque Chivato no avise de una clave porque parece de relleno, tampoco la enseña |
 | Los procesos son aparte y se pueden cortar | Solo leen, así que cancelar es inmediato y seguro |
 | Si falla el freno de Git, el guardado sigue | Una herramienta de ayuda no puede impedir trabajar |
 
@@ -48,5 +50,5 @@ De lo que no protege es de un programa malicioso que ya esté funcionando con tu
 ## Añadir un tipo de clave
 
 Escribe la regla en `rules.py`, con las palabras fijas que se buscan antes de usar la expresión regular, y su explicación en `GUIDES`. Luego añade a
-`tests/test_chivato.py` un caso que deba detectar y otro que no. Las claves de las pruebas son inventadas y se escriben por trozos, para que Chivato no
+`tests/casos.py` un caso que deba detectar y otro que no. Las claves de las pruebas son inventadas y se escriben por trozos, para que Chivato no
 se delate a sí mismo.

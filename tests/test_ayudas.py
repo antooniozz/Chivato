@@ -16,9 +16,10 @@ from chivato.report import export, write_report
 from chivato.rules import EN_SU_SITIO, REVISAR, URGENTE
 from chivato.scanner import Area, Finding, Result, Scanner
 from chivato.store import Store
+from tests.casos import github
 
 # Partidas para que nadie las confunda con claves reales.
-ONE, TWO = "ghp_" + "Zk4mWq8LrT2vNx6PbY9sHd3FgJ7cQa5eRu1K", "ghp_" + "Bv7nXc3MzQ9wLk5TjR2yHf8GdS4pUa6eWi1N"
+ONE, TWO = github("Zk4mWq8LrT2vNx6PbY9sHd3FgJ7cQa"), github("Bv7nXc3MzQ9wLk5TjR2yHf8GdS4pUa")
 PAIR = ("AKIA" + "Q3EGRT7XWZPL5MNB", "h8Jk2Lm9Qw4Er7Ty1Ui5Op3As6Df0Gh" + "8Zx2Cv4Bn")
 
 
@@ -258,6 +259,17 @@ class SecondOpinion(Temp):
         self.assertIn("[clave oculta]", text)
         self.assertNotIn(f"\\{Path.home().name}\\", text)
         self.assertIn("No las pidas", ia.ORDERS)
+
+    def test_what_looks_like_a_key_is_hidden_even_if_it_is_no_alert(self):
+        wrong, filler = ONE[:-1] + ("a" if ONE[-1] != "a" else "b"), "sk-" + "proj-" + "abcdefghijklmnopqrstuvwxyz1234567890"
+        self.write(f"copia {wrong}.txt", f"token {TWO}")
+        self.scan()
+        findings = self.store.united()
+        findings[0].note = f"junto a {filler}"
+        text = ia.message(findings)
+        self.assertEqual(1, len(findings))
+        for value in (wrong, filler, TWO):
+            self.assertNotIn(value[8:20], text)
 
     def test_claude_gets_no_tools_nor_stray_keys(self):
         args = ia.command("claude")

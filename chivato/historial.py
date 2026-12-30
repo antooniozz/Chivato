@@ -34,6 +34,25 @@ def git_dirs(folder: str) -> list[str]:
     return [inside, *(str(p.parent) for p in Path(inside).glob("modules/*/HEAD"))]
 
 
+def ignored(path: str) -> bool | None:
+    """¿Deja Git fuera este archivo? Nada si no está en un proyecto o no se puede saber. Si ya se subió, no lo deja fuera."""
+    folder, name = os.path.split(path)
+    m = _WSL.match(folder)
+    try:
+        if m and _linux_git(m[1]):
+            order = [system("wsl.exe"), "-d", m[1], "--exec", "env", *(f"{k}={v}" for k, v in _ENV.items()),
+                     "git", *_OPTIONS, "-C", m[2].replace("\\", "/")]
+        elif git := find_git():
+            order = [git, *_OPTIONS, "-C", folder]
+        else:
+            return None
+        code = subprocess.run([*order, "check-ignore", "-q", "--", name], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                              timeout=15, **_options()).returncode
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return {0: True, 1: False}.get(code)
+
+
 _WSL = re.compile(r"(?i)^\\\\wsl(?:\.localhost|\$)\\([^\\]+)(\\.*)$")
 
 

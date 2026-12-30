@@ -18,9 +18,10 @@ from chivato.report import export, export_text, write_report
 from chivato.rules import EN_SU_SITIO, REVISAR, URGENTE
 from chivato.scanner import Area, Scanner, scan_text
 from chivato.store import Store
+from tests.casos import github
 
 RND = "a8Kq2ZrT7mWx4LpV9sBn3YcD6fHj1GtE5uQo"
-GITHUB = "gh" + "p_" + RND
+GITHUB = github(RND[:30])
 AWS = "AK" + "IA" + "Q7ZT4MWX2LPV5SBN"
 PASSWORD = "Tr3bol" + "-Verde!92"
 PEM = "-----BEGIN OPENSSH " + "PRIVATE KEY-----\n" + RND * 3 + "\n"

@@ -1,0 +1,213 @@
+"""Casos inventados para medir los filtros: claves que tienen que salir y textos que no son una clave.
+
+Las claves se fabrican al azar, siempre las mismas, y sus comienzos van partidos para que ni Chivato ni GitHub las confundan
+con una de verdad. Al tocar un filtro conviene añadir aquí el caso que lo motivó, en los dos sentidos.
+
+Para ver el resultado:  python -m tests.casos
+"""
+
+import base64
+import json
+import random
+import string
+import sys
+import zlib
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from chivato.rules import EN_SU_SITIO, REVISAR, URGENTE
+from chivato.scanner import _apply_location, scan_text
+
+BASE62 = string.digits + string.ascii_uppercase + string.ascii_lowercase
+HEX = "0123456789abcdef"
+_azar = random.Random(2026)
+CASA = "C:\\Users\\Ana\\"
+WEB = CASA + "web\\"
+
+
+def azar(n: int, letras: str = BASE62) -> str:
+    """Un texto al azar que lleva letras y números."""
+    while True:
+        s = "".join(_azar.choice(letras) for _ in range(n))
+        if any(c.isdigit() for c in s) and any(c.isalpha() for c in s):
+            return s
+
+
+def github(cuerpo: str = "", tipo: str = "p") -> str:
+    """Una clave con la forma de las de GitHub y su número de control bien calculado."""
+    cuerpo = cuerpo or azar(30)
+    n, control = zlib.crc32(cuerpo.encode()), ""
+    while n:
+        n, resto = divmod(n, 62)
+        control = BASE62[resto] + control
+    return "gh" + tipo + "_" + cuerpo + control.rjust(6, "0")
+
+
+def jwt(**datos) -> str:
+    """Un token de sesión con esos datos dentro."""
+    parte = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).decode().rstrip("=")
+    return ".".join((parte({"alg": "HS256", "typ": "JWT"}), parte(datos), azar(43)))
+
+
+CLAVE = "Tr3bol" + "-Verde!92"
+PEM = "-----BEGIN RSA " + "PRIVATE KEY-----\n" + azar(64) + "\n" + azar(64) + "\n-----END RSA " + "PRIVATE KEY-----\n"
+UUID = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+
+# (qué es, archivo, texto, gravedad mínima)
+REALES = [
+    ("GitHub en el código", WEB + "a.py", f'T = "{github()}"', URGENTE),
+    ("GitHub en una nota", CASA + "nota.txt", github(tipo="o"), URGENTE),
+    ("GitHub pegada a otro texto", CASA + "nota.txt", github() + "abc", URGENTE),
+    ("GitHub en una prueba", WEB + "tests\\test_a.py", f'T = "{github()}"', URGENTE),
+    ("Amazon", WEB + "config.yml", "id: AK" + "IA" + "Q7ZT4MWX2LPV5SBN", URGENTE),
+    ("clave secreta de Amazon", WEB + "config.ini", "aws_secret_access_key = " + azar(40), REVISAR),
+    ("Google", WEB + "mapas.js", 'const k = "AI' + "za" + azar(35) + '"', URGENTE),
+    ("OpenAI", WEB + ".env", "OPENAI_API_KEY=sk-" + "proj-" + azar(48), URGENTE),
+    ("Anthropic", WEB + "a.ts", 'key: "sk-' + "ant-api03-" + azar(90) + '"', URGENTE),
+    ("Slack", WEB + "a.rb", "'xo" + "xb-" + azar(40) + "'", URGENTE),
+    ("Stripe de verdad", WEB + "pago.php", "'sk_" + "live_" + azar(24) + "'", URGENTE),
+    ("npm", CASA + "nota.txt", "np" + "m_" + azar(36), URGENTE),
+    ("clave privada", WEB + "server.txt", PEM, URGENTE),
+    ("clave privada en una prueba", WEB + "tests\\server.pem", PEM, REVISAR),
+    ("almacén de Azure", WEB + "a.config", "Account" + "Key=" + azar(86) + "==", URGENTE),
+    ("llave maestra de Supabase", WEB + "a.ts", 'k = "' + jwt(iss="supabase", role="service_role", exp=9999999999) + '"', URGENTE),
+    ("token de sesión", CASA + "nota.txt", jwt(sub="ana", exp=9999999999), REVISAR),
+    ("contraseña en .env", WEB + ".env", "DB_PASSWORD=" + CLAVE, REVISAR),
+    ("contraseña solo con letras en .env", WEB + ".env", "DB_PASSWORD=trebolverde", REVISAR),
+    ("contraseña fácil en .env", WEB + ".env", "ADMIN_PASSWORD=admin2024", REVISAR),
+    ("contraseña de números", WEB + "app.ini", "password = 48151623", REVISAR),
+    ("contraseña en una nota", CASA + "nota.txt", "contraseña: " + CLAVE, REVISAR),
+    ("contraseña en el código", WEB + "a.py", f'password = "{CLAVE}"', REVISAR),
+    ("contraseña en Docker", WEB + "docker-compose.yml", "      POSTGRES_PASSWORD: " + CLAVE, REVISAR),
+    ("contraseña en Terraform", WEB + "main.tf", f'  password = "{CLAVE}"', REVISAR),
+    ("contraseña en Kubernetes", WEB + "secret.yaml", "  password: " + CLAVE, REVISAR),
+    ("contraseña en una conversación", CASA + ".claude\\projects\\x\\a.jsonl", '{"text":"password: ' + CLAVE + '"}', REVISAR),
+    ("contraseña en un ajuste en español", WEB + "es.json", '{"smtp_password": "' + azar(20) + '"}', REVISAR),
+    ("secreto en JSON", WEB + "a.json", f'{{"client_secret": "{azar(36)}"}}', REVISAR),
+    ("secreto en hexadecimal", WEB + ".env", "APP_SECRET=" + azar(64, HEX), REVISAR),
+    ("clave de un servicio sin prefijo", WEB + "a.yml", "api_key: " + azar(32, HEX), REVISAR),
+    ("clave con forma de identificador", WEB + "a.yml", "api_key: " + UUID, REVISAR),
+    ("dirección con contraseña", WEB + ".env", f"DATABASE_URL=postgres://ana:{CLAVE}@db.empresa.com/x", URGENTE),
+    ("dirección local con contraseña propia", WEB + ".env", f"DATABASE_URL=postgres://ana:{CLAVE}@localhost/x", REVISAR),
+    ("orden con contraseña", CASA + ".bash_history", "tool --password " + CLAVE, URGENTE),
+    ("cabecera con token", CASA + ".bash_history", 'curl -H "Authorization: Bearer ' + azar(40) + '"', URGENTE),
+    ("configuración de Codex", CASA + ".codex\\config.toml", f'GITHUB_TOKEN = "{github()}"', EN_SU_SITIO),
+    ("frase de una cartera", CASA + "nota.txt", "seed phrase: " + " ".join(
+        "river stone cloud tiger lemon chair ocean bread candle forest window silver".split()), URGENTE),
+    # Las siguientes se parecen a algo inofensivo y no lo son.
+    ("nombre que contiene «change»", WEB + ".env", "EXCHANGE_PASSWORD=trebolverde", REVISAR),
+    ("nombre que contiene «help»", WEB + ".env", "HELPDESK_PASSWORD=trebolverde", REVISAR),
+    ("nombre que contiene «show»", WEB + "a.ini", "showroom_password = trebolverde", REVISAR),
+    ("nombre que contiene «digest»", WEB + "a.ini", "digest_password = " + CLAVE, REVISAR),
+    ("contraseña nueva de verdad", WEB + "a.yml", "reset_password: " + CLAVE, REVISAR),
+    ("ajustes en la carpeta de idiomas", WEB + "lang\\config.php", f"'db_password' => '{CLAVE}'", REVISAR),
+    ("clave en la carpeta de idiomas", WEB + "i18n\\crowdin.yml", "api_token: " + azar(40, HEX), REVISAR),
+    ("contraseña con barra", WEB + ".env", "DB_PASSWORD=ab/Tr3bol92", REVISAR),
+    ("contraseña con letras en Docker", WEB + "docker-compose.yml", "  MYSQL_PASSWORD: trebolverde", REVISAR),
+    ("contraseña que empieza por «data.»", WEB + ".env", "DB_PASSWORD=data.Tr3bol92", REVISAR),
+    ("contraseña que empieza por «secret:»", WEB + ".env", "APP_PASSWORD=secret:Tr3bol92", REVISAR),
+    ("contraseña que empieza por 12345678", WEB + ".env", "DB_PASSWORD=12345678Ab", REVISAR),
+    ("dirección en un archivo de idioma", WEB + "it.yml", f"db: mysql://ana:{CLAVE}@db.empresa.com/x", URGENTE),
+    ("servidor que se llama test", WEB + "a.py", f"'postgres://ana:{CLAVE}@test.empresa.com/x'", URGENTE),
+    ("OpenAI junto a Firebase", WEB + "fb.js", "authDomain:'x' sk-" + "proj-" + azar(48), URGENTE),
+    ("Google dentro de Firebase", WEB + "fb.js", "authDomain:'x' AI" + "za" + azar(35), REVISAR),
+    ("GitHub de una aplicación", WEB + "a.txt", github(tipo="s"), URGENTE),
+]
+
+# (qué es, archivo, texto)
+FALSOS = [
+    ("GitHub de relleno", WEB + "a.md", "gh" + "p_" + "1234567890" * 3 + "123456"),
+    ("GitHub inventada", WEB + "tests\\test_a.py", 'T = "gh' + "p_" + "a8Kq2ZrT7mWx4LpV9sBn3YcD6fHj1GtE5uQo" + '"'),
+    ("GitHub con el abecedario", WEB + "a.md", "gh" + "p_" + "abcdefghijklmnopqrstuvwxyz0123456789"),
+    ("OpenAI de relleno", WEB + "a.md", "sk-" + "proj-" + "abcdefghijklmnopqrstuvwxyz1234567890"),
+    ("Slack de relleno", WEB + "a.md", "xo" + "xb-" + "123456789012-1234567890123-" + "abcdefghijklmnopqrstuvwx"),
+    ("Stripe repetida", WEB + "a.md", "sk_" + "live_" + "abc123" * 5),
+    ("Amazon de la documentación", WEB + "README.md", "AK" + "IA" + "IOSFODNN7EXAMPLE"),
+    ("almacén de pruebas de Azure", WEB + "a.json", "Account" + "Key=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq"
+     "/K1SZFPTOtr/KBHBeksoGMGw=="),
+    ("token de ejemplo de jwt.io", WEB + "a.md", jwt(sub="1234567890", name="John Doe", iat=1516239022)),
+    ("Supabase en tu PC", WEB + "a.ts", 'k = "' + jwt(iss="supabase-demo", role="service_role", exp=9999999999) + '"'),
+    ("clave pública de Supabase", WEB + "a.ts", 'k = "' + jwt(iss="supabase", role="anon", exp=9999999999) + '"'),
+    ("token caducado", CASA + "a.log", jwt(sub="ana", exp=1000)),
+    ("traducción de un formulario", WEB + "es.json", '{"password":"Contraseña","forgot_password":"Recuperar"}'),
+    ("traducción en otra carpeta", WEB + "locales\\es\\login.json", '{"passwordHelp":"Mínimo 8","resetPassword":"Restablecer"}'),
+    ("traducción al inglés", WEB + "i18n\\en.yml", "change_password: Change\nshow_password: Reveal"),
+    ("etiqueta de un formulario", WEB + "form.json", '{"confirmPassword": "Confirmar"}'),
+    ("tipo de un campo", WEB + "a.json", '{"password": "varchar"}'),
+    ("esquema de una API", WEB + "openapi.yml", "password: string\ntoken: string"),
+    ("frase de ayuda", WEB + "a.py", 'password = "La contraseña no es válida"'),
+    ("variable de Terraform", WEB + "main.tf", "  password = var.db_password"),
+    ("recurso de Terraform", WEB + "main.tf", "  password = random_password.db.result"),
+    ("local de Terraform", WEB + "main.tf", "  token = local.api_token_v2_prod"),
+    ("referencia de CloudFormation", WEB + "a.yml", "MasterUserPassword: !Ref DBPassword"),
+    ("referencia de Ansible", WEB + "a.yml", "db_password: !vault |"),
+    ("referencia de 1Password", WEB + ".env", "DB_PASSWORD=op://casa/postgres/password"),
+    ("referencia de Amazon", WEB + "a.yml", "password: arn:aws:secretsmanager:eu-west-1:123456789012:secret:db-a1b2c3"),
+    ("secreto de GitHub Actions", WEB + "ci.yml", "token: ${{ secrets.GITHUB_TOKEN }}"),
+    ("nombre de un secreto de Kubernetes", WEB + "a.yml", "secretName: mi-web-certificado-2026"),
+    ("clave de un secreto de Kubernetes", WEB + "a.yml", "tokenSecretRef: credenciales-pago-2026"),
+    ("identificador de un token", WEB + "a.json", f'{{"tokenId": "{UUID}"}}'),
+    ("identificador de documentación", WEB + "a.yml", "api_key: 123e4567-e89b-12d3-a456-426614174000"),
+    ("identificador vacío", WEB + "a.yml", "api_key: 00000000-0000-0000-0000-000000000000"),
+    ("huella de un archivo", WEB + "a.json", f'{{"token_sha256": "{azar(64, HEX)}"}}'),
+    ("huella con otro nombre", WEB + "a.json", f'{{"secret_checksum": "{azar(64, HEX)}"}}'),
+    ("huella con prefijo", WEB + "a.yml", "secret: sha256:" + azar(64, HEX)),
+    ("contraseña cifrada", WEB + "a.yml", "password: $2b$12$" + azar(53)),
+    ("contraseña cifrada sin dólares", WEB + "a.ini", "password = pbkdf2_sha256$600000$" + azar(22) + "$" + azar(43)),
+    ("Docker en tu PC", WEB + "docker-compose.yml", "      POSTGRES_PASSWORD: postgres"),
+    ("Docker en tu PC, raíz", WEB + "docker-compose.dev.yaml", "      - MYSQL_ROOT_PASSWORD=secret"),
+    ("almacén de Docker", WEB + "compose.yml", "      MINIO_ROOT_PASSWORD: minioadmin"),
+    ("base de datos local", WEB + ".env", "DATABASE_URL=postgres://postgres:postgres@localhost:5432/a"),
+    ("dirección de documentación", WEB + "a.py", 'u = "https://user:pass@example.com/x"'),
+    ("archivo de ejemplo", WEB + ".env.example", "API_KEY=" + azar(32)),
+    ("clave pública de Stripe", WEB + "a.json", '{"stripe_api_key": "pk_' + "live_" + azar(24) + '"}'),
+    ("clave pública de Supabase nueva", WEB + "a.yml", "supabase_key: x\nsupabase_api_key: sb_publishable_" + azar(30)),
+    ("clave pública en el navegador", WEB + ".env", "NEXT_PUBLIC_API_KEY=" + azar(32)),
+    ("variable de entorno", WEB + "a.js", "const token = process.env.API_TOKEN"),
+    ("llamada a una función", WEB + "a.py", "password = get_password()"),
+    ("nombre de una clase", WEB + "a.php", "'auth.password' => 'Illuminate\\\\Auth\\\\Passwords'"),
+    ("ruta a un archivo", WEB + "a.ini", "private_key = keys/servidor2026.pem"),
+    ("límite de palabras", WEB + "a.json", '{"max_tokens": 4096000}'),
+    ("orden sin contraseña", CASA + ".bash_history", "ssh -p 2222 ana@web.es"),
+    ("validación de un formulario", WEB + "src\\lang\\en.ts", 'password: "Password must have 8 characters",'),
+    ("regla de un corrector", WEB + ".eslintrc.json", '{"no-secrets/token": "error"}'),
+    ("casilla de un secreto de Helm", WEB + "values.yaml", 'existingSecretPasswordKey: "postgres-password"'),
+    ("otra casilla de Helm", WEB + "values.yaml", "passwordKey: redis-password"),
+    ("ajuste de Spring", WEB + "application.properties", "spring.datasource.password=${DB_PASS:}"),
+    ("casilla de una web", WEB + "a.html", '<input type="password" name="password" autocomplete="current-password">'),
+    ("modelo de IA", WEB + "config.json", '{"tokenizer_class": "LlamaTokenizerFast2026"}'),
+    ("firma pública de .NET", WEB + "app.config", 'publicKeyToken="31bf3856ad364e35" culture="neutral"'),
+    ("color de un diseño", WEB + "tokens.json", '{"token": "color.primary.500.default"}'),
+    ("secreto en Azure", WEB + "a.json", '{"password":"@Microsoft.KeyVault(SecretUri=https://x)"}'),
+    ("ejemplo en español", WEB + "README.md", "password: tu-contraseña-aquí"),
+    ("hueco para rellenar", WEB + "README.md", "export TOKEN=<tu token>"),
+    ("constante de un programa", WEB + "a.lua", 'token = "TK_IDENTIFIER_01"'),
+    ("enlace a un esquema", WEB + "s.json", '{"secret":"#/definitions/secret-v1-2026"}'),
+    ("reCAPTCHA de pruebas", WEB + "a.yml", "secret_key: 6LeIxAcTAAAAAGG-" + "vFI1TnRWxMZNFuojJ4WifJWe"),
+    ("método de acceso", WEB + "a.json", '{"token_endpoint_auth_method":"client_secret_basic"}'),
+    ("Google de relleno", WEB + "a.md", "AI" + "zaSyA1234567890abcdefghijklmnopqrstuv"),
+    ("Discord de relleno", WEB + "a.md", "https://discord.com/api/webhooks/123456789012345678/" + string.ascii_letters + "0123456789"),
+]
+
+
+def gravedad(archivo: str, texto: str) -> str:
+    """La gravedad más alta que da Chivato, o nada si no avisa."""
+    salen = {_apply_location(f).severity for f in scan_text(texto, archivo, "")}
+    return next((g for g in (URGENTE, REVISAR, EN_SU_SITIO) if g in salen), "")
+
+
+def medir() -> tuple[list[tuple], list[tuple]]:
+    """(claves que se escapan, falsas alarmas), cada una con la gravedad que ha dado."""
+    peso = {"": 0, EN_SU_SITIO: 1, REVISAR: 2, URGENTE: 3}
+    fallan = [(que, g) for que, archivo, texto, minimo in REALES if peso[g := gravedad(archivo, texto)] < peso[minimo]]
+    return fallan, [(que, g) for que, archivo, texto in FALSOS if (g := gravedad(archivo, texto))]
+
+
+if __name__ == "__main__":
+    fallan, sobran = medir()
+    print(f"Claves encontradas: {len(REALES) - len(fallan)} de {len(REALES)}")
+    print(f"Falsas alarmas: {len(sobran)} de {len(FALSOS)}, {sum(g == URGENTE for _, g in sobran)} urgentes")
+    for titulo, lista in (("Se escapan", fallan), ("Sobran", sobran)):
+        for que, g in lista:
+            print(f"  {titulo}: {que} ({g or 'sin aviso'})")

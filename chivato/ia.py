@@ -23,7 +23,7 @@ from pathlib import Path
 
 from .externos import in_path
 from .fuentes import has_value, secrets
-from .rules import GUIDES, reason
+from .rules import RULES, GUIDES, reason
 from .scanner import Finding, scan_text
 
 MISSING, CLOSED, READY = "falta", "sin sesión", "lista"
@@ -172,6 +172,8 @@ def cards(findings: list[Finding]) -> list[dict]:
     for f in findings:  # una clave puede ir en el propio nombre de un archivo
         for text in (f.path, f.shown, f.note, *f.names, *(o.path for o in f.also)):
             scan_text(text, "nombre.txt", f.area, lambda rule, value, line, name: values.add(value))
+            # Y sin filtros: aquí se tapa todo lo que tenga forma de clave, aunque para avisar no nos la creamos.
+            values |= {m.group(rule.group) for rule in RULES for m in rule.pattern.finditer(text)}
     longest = sorted((v for v in values if len(v) >= 4), key=len, reverse=True)
 
     def clean(x):

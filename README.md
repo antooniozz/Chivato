@@ -112,6 +112,7 @@ Chivato no es un antivirus. Tampoco lee PDF, imágenes, RAR, 7z, comprimidos con
 significa que no haya nada.
 
 También se equivoca: a veces avisa de una clave que era un ejemplo. En ese caso pulsa **Está bien, no avisar** y no volverá a salir.
+Si te pasa con una carpeta entera, como la de las pruebas de un proyecto, usa **Descartar parecidos**.
 
 La lista completa está en [Qué no hace](docs/GUIA.md#qué-no-hace).
 
@@ -172,8 +173,11 @@ En [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) cuento las decisiones de diseño
 python -m unittest discover tests
 ```
 
-Son 152 y GitHub las pasa en Windows con cada cambio. Trabajan con archivos y claves inventados en carpetas temporales, así que puedes ejecutarlas
+Son 161 y GitHub las pasa en Windows con cada cambio. Trabajan con archivos y claves inventados en carpetas temporales, así que puedes ejecutarlas
 sin miedo: no usan internet ni tocan tu papelera, tus archivos o tu configuración.
+
+Para no afinar los filtros a ojo hay una lista de claves inventadas que tienen que salir y de textos que no son una clave. Se mide con
+`python -m tests.casos`.
 
 ## Licencia
 

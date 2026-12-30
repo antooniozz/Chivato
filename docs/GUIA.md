@@ -3,6 +3,7 @@
 Aquí está el detalle de cada cosa. Si aún no lo has instalado, empieza por el [README](../README.md).
 
 - [Qué analiza](#qué-analiza)
+- [Cómo evita las falsas alarmas](#cómo-evita-las-falsas-alarmas)
 - [Qué puede arreglar](#qué-puede-arreglar)
 - [Claves repetidas](#claves-repetidas)
 - [Tu nota](#tu-nota)
@@ -50,7 +51,30 @@ Cada aviso cae en uno de estos grupos:
 
 - **Urgente:** una clave real en un sitio donde no debería estar.
 - **Por revisar:** parece una clave, pero conviene que lo confirmes tú.
-- **En su sitio:** está donde el programa la guarda. No hay que hacer nada, solo saberlo.
+- **En su sitio:** está donde el programa la guarda, o en un `.env` que Git deja fuera. No hay que hacer nada, solo saberlo.
+
+## Cómo evita las falsas alarmas
+
+Que algo parezca una clave no basta. Antes de avisar, Chivato descarta:
+
+- **Las de relleno**, como `1234567890...` o `abc123abc123`.
+- **Las imposibles.** Muchas claves de GitHub acaban en un número de control: si no cuadra, GitHub nunca la ha creado.
+- **Las que son públicas**, como las de los manuales, las de los simuladores de Azure y Supabase o las que un servicio hace para ir a la vista.
+- **Las referencias** a un gestor de claves, a una variable o a un archivo.
+- **Los textos de una web**, como «Recuperar contraseña», y las huellas de archivos.
+- **Las contraseñas de fábrica de Docker**, como `postgres` en un `docker-compose.yml`.
+
+Dentro de una carpeta de pruebas, una clave privada sale como «por revisar» y no como urgente.
+
+Si aun así se equivoca, abre el aviso y elige:
+
+| Botón | Qué hace |
+| --- | --- |
+| **Está bien, no avisar** | Descarta ese aviso. Si en el mismo archivo aparecen más claves, vuelve a salir |
+| **Descartar parecidos** | Descarta los de ese tipo, o todo lo que no sea urgente, en la carpeta del archivo o en su proyecto |
+
+Con **Descartar parecidos** tampoco verás los avisos nuevos de ese tipo en esa carpeta, aunque la clave sea de verdad. Si sale algo más grave, sí te avisa.
+No se puede usar con el disco entero, tu carpeta personal, Descargas, el Escritorio ni la nube. **Ver descartados** lo recupera todo.
 
 ## Qué puede arreglar
 

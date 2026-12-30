@@ -16,6 +16,7 @@ from chivato import filtraciones, gui, ia
 from chivato.rules import REVISAR, URGENTE
 from chivato.scanner import Area, Finding, Result
 from chivato.store import Store
+from tests.casos import github
 
 
 class SlowScanner:
@@ -394,7 +395,7 @@ class Window(unittest.TestCase):
     def test_fix_asks_first(self):
         with tempfile.TemporaryDirectory() as folder:
             file = Path(folder) / "a.txt"
-            file.write_text("gh" + "p_" + "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5", "utf-8")
+            file.write_text(github(), "utf-8")
             f = Finding(str(file), "github", "token", URGENTE, "home")
             self.scan.result.findings.append(f)
             self.app.show_detail(f)
@@ -421,6 +422,19 @@ class Window(unittest.TestCase):
                     yield str(child.cget("text")), child
                 yield from walk(child)
         return dict(walk(self.app.body))
+
+    def test_ignore_similar(self):
+        self.scan.result.findings += [finding("web/a.txt", REVISAR), finding("web/b.txt", REVISAR), finding("otra/c.txt", REVISAR)]
+        self.scan.finish.set()
+        self.wait(lambda: self.app.scan is None)
+        self.app.show_results()
+        self.app.show_detail(next(f for f in self.app.findings if "a.txt" in f.path))
+        self.buttons()["Descartar parecidos"].invoke()
+        self.assertEqual("similar", self.app.screen)
+        self.buttons()["Solo los de este tipo (2)"].invoke()
+        self.assertEqual(["c.txt"], [Path(f.path).name for f in self.app.findings])
+        self.buttons()["Ver descartados"].invoke()
+        self.assertEqual(3, len(self.app.findings))
 
     def test_ignore_while_scanning_and_cancel(self):
         self.scan.result.findings.append(finding("a.txt"))

@@ -24,7 +24,7 @@ from .pista import has_hint, hints, mask
 from .report import export_text, where, write_report
 from .rules import EN_SU_SITIO, GUIDES, REVISAR, URGENTE, reason
 from .scanner import Area, Finding, Scanner
-from .store import Store, ago, counts, coverage_note, data_dir
+from .store import Store, ago, counts, coverage_note, data_dir, folders, matches, similar
 from .theme import BG, CARD, FONT, LEVELS, LINE, MAIN, MUTED, TEXT, Theme
 
 
@@ -1092,7 +1092,7 @@ class App(tk.Tk):
         if not self.scan:
             self.button(bottom, "Informe", self._report, side="right")
             self.button(bottom, "Guardar JSON", self._export, side="right", padx=self.px(8))
-            if self.store.data["ignored"]:
+            if self.store.data["ignored"] or self.store.data["quiet"]:
                 self.button(bottom, "Ver descartados", self._restore, side="left")
 
             if self.findings:
@@ -1179,6 +1179,8 @@ class App(tk.Tk):
         bottom = tk.Frame(self.body, bg=BG)
         bottom.pack(side="bottom", fill="x", pady=(self.px(12), 0))
         self.button(bottom, "Está bien, no avisar", lambda: self._ignore(f), side="right")
+        if not self.scan and folders(f):
+            self.button(bottom, "Descartar parecidos", lambda: self.show_similar(f), side="right", padx=self.px(8))
         _, _, word = self.header(g.title, "●  " + name, "aviso" if f.severity == URGENTE else "contento", color)
 
         word.configure(fg=color, font=(FONT + " Semibold", 10))
@@ -1315,6 +1317,33 @@ class App(tk.Tk):
     def _ignore(self, f: Finding) -> None:
         """«Está bien, no avisar»."""
         self.store.ignore(f)
+        self.show_results()
+
+    def show_similar(self, f: Finding) -> None:
+        """Descartar de una vez los avisos de una carpeta, por ejemplo la de las pruebas de un proyecto."""
+        self.open("similar", ("Aviso", lambda: self.show_detail(f)))
+        self.header("Descartar parecidos", "Para carpetas que ya conoces, como las pruebas o los ejemplos de un proyecto.")
+        known, kind = self.store.findings(), GUIDES[f.guide].title
+        for folder in folders(f):
+            card = self.card(self.body, pady=(self.px(12), 0))
+            self._heading(card, "En " + os.path.basename(folder))
+            path = self.label(card, folder, 9, MUTED, bg=CARD, pady=(0, self.px(8)))
+            path.configure(font=("Consolas", 9), wrap="char")
+            choices = [("Solo los de este tipo", similar(f, folder), "CardMain.TButton")]
+            if f.severity != URGENTE:
+                choices.append(("Todo lo que no sea urgente", similar(f, folder, True), "CardSoft.TButton"))
+            for text, rule, style in choices:
+                n = sum(matches(rule, x) for x in known)
+                self.button(card, f"{text} ({number(n)})", lambda rule=rule: self._ignore_similar(rule), style, fill="x", pady=(0, self.px(8)))
+        card = self.card(self.body, pady=(self.px(12), 0))
+        self.label(card, f"Tipo de aviso: {kind}", 10, bold=True, bg=CARD, pady=(0, self.px(4)))
+        self.label(card, "Los avisos nuevos que salgan en esa carpeta y sean así tampoco los verás, aunque la clave sea de verdad. "
+                         "Si aparece algo más grave, sí te aviso.", 10, bg=CARD, pady=(0, self.px(4)))
+        self.label(card, "No se borra nada. Con «Ver descartados» vuelven a salir todos.", 10, MUTED, bg=CARD)
+
+    def _ignore_similar(self, rule: dict) -> None:
+        """Guarda la regla y vuelve a los avisos."""
+        self.store.ignore_similar(rule)
         self.show_results()
 
     def _restore(self) -> None:

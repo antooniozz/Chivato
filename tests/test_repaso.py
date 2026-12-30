@@ -14,10 +14,11 @@ from chivato.lista import GLYPH, AlertList, describe
 from chivato.rules import EN_SU_SITIO, GUIDES, REVISAR, URGENTE
 from chivato.scanner import Finding, _file_findings, scan_text
 from chivato.theme import Theme
+from tests.casos import github
 
 WORDS = "gato mesa luna tren papel nube roca piano verde lago fuego campo".split()
 PASSWORD = "Tr3bol-" + "Verde!92"
-GITHUB = "gh" + "p_" + "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5"
+GITHUB = github("aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1")
 
 
 def rules_in(text, path=r"C:\Ana\notas.txt"):
@@ -46,7 +47,7 @@ class Checks(unittest.TestCase):
             self.assertEqual([rule] if rule else [], [f.rule for f in found], name)
 
     def test_invented_passwords_in_tests(self):
-        text = f'password = "{PASSWORD}"\nurl = "postgresql://ana:{PASSWORD}@db.example.org/x"\n'
+        text = f'password = "{PASSWORD}"\nurl = "postgresql://ana:{PASSWORD}@db.empresa.com/x"\n'
         self.assertEqual({"generic", "url_password"}, rules_in(text, r"C:\Ana\web\app.py"))
         self.assertEqual(set(), rules_in(text, r"C:\Ana\web\tests\test_app.py"))
         self.assertEqual({"github"}, rules_in(f'x = "{GITHUB}"', r"C:\Ana\web\tests\test_app.py"))  # esta sí es de verdad

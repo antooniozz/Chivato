@@ -17,9 +17,10 @@ from chivato import freno, historial, vigilar
 from chivato.rules import EN_SU_SITIO, REVISAR, URGENTE
 from chivato.scanner import Area, Finding, Result
 from chivato.store import Store
+from tests.casos import github
 
-GITHUB = "gh" + "p_" + "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5"
-OTHER = "gh" + "p_" + "zY3xW5vU7tS9rQ1pN3mL5kJ7hG9fE1dC3bA5"
+GITHUB = github("aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1")
+OTHER = github("zY3xW5vU7tS9rQ1pN3mL5kJ7hG9fE1")
 
 
 class Temp(unittest.TestCase):

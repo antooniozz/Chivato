@@ -28,6 +28,7 @@ REVOKE = {
     "huggingface": ("Hugging Face", "https://huggingface.co/settings/tokens"),
     "sendgrid": ("SendGrid", "https://app.sendgrid.com/settings/api_keys"),
     "aws": ("Amazon AWS", "https://console.aws.amazon.com/iam/home#/security_credentials"),
+    "google_web": ("Google Cloud", "https://console.cloud.google.com/apis/credentials"),
     "google": ("Google Cloud", "https://console.cloud.google.com/apis/credentials"),
     "google_oauth": ("Google Cloud", "https://console.cloud.google.com/apis/credentials"),
     "digitalocean": ("DigitalOcean", "https://cloud.digitalocean.com/account/api/tokens"),

@@ -70,9 +70,9 @@ EXPOSED_DIR = re.compile(r"(?i)[\\/](?:downloads|descargas|desktop|escritorio)[\
 # Sitios donde los propios programas guardan sus claves.
 EXPECTED = re.compile(
     r"(?i)[\\/](?:\.ssh[\\/][^\\/]+|\.gnupg[\\/].+|\.aws[\\/](?:credentials|config|sso[\\/].+)|\.azure[\\/].+|"
-    r"\.kube[\\/]config|\.docker[\\/]config\.json|\.claude[\\/](?:\.credentials\.json|sessions[\\/].+)|\.codex[\\/]auth\.json|"
+    r"\.kube[\\/]config|\.docker[\\/]config\.json|\.claude[\\/](?:\.credentials\.json|sessions[\\/].+)|\.codex[\\/](?:auth\.json|config\.toml)|"
     r"\.config[\\/](?:gh[\\/]hosts\.yml|opencode[\\/]service\.json|Code[\\/]agent-host[\\/].+)|"
-    r"\.local[\\/]state[\\/]opencode[\\/]service\.json|\.npmrc|\.pypirc|ngrok\.yml)$"
+    r"\.local[\\/](?:state[\\/]opencode[\\/]service|share[\\/]opencode[\\/]auth)\.json|\.npmrc|\.pypirc|ngrok\.yml)$"
 )
 GAME = re.compile(r"(?i)[\\/](?:My Games|Rockstar Games)[\\/]")
 LX_SYMLINK = 0xA000001D  # enlace de Linux visto desde Windows
@@ -264,6 +264,8 @@ def _session_or_export(text: str, path: str, ext: str) -> tuple[str, str, str] |
     return None
 
 
+_MANUAL_HOST = re.compile(r"(?i)(?:[\w\-]+\.)*(?:(?:example|ejemplo)\.(?:com|org|net|es)|[\w\-]+\.(?:example|invalid|test))(?![\w\-])")
+_FIREBASE = re.compile(r"(?i)authDomain|firebaseapp\.com|firebasestorage|mobilesdk_app_id|GOOGLE_APP_ID")
 _JOINED = re.compile(r"[\"'][ \t]*\+")
 
 
@@ -282,6 +284,7 @@ def scan_text(text: str, path: str, area: str, spy=None) -> list[Finding]:
     history, chat, test = is_history(path), bool(AI_CHAT.search(path)), bool(TEST_FILE.search(path))
     style = PROSE if chat or ext in PROSE_EXT else CODE if ext in CODE_EXT else CONFIG
     invented = test and ext in CODE_EXT  # las pruebas de un programa están llenas de contraseñas de mentira
+    translated, local = bool(rules.TRANSLATION.search(path)), bool(rules.COMPOSE.search(path))
     taken: list[tuple[int, int]] = []  # siempre en orden y sin solaparse
     found: dict[str, Finding] = {}
 
@@ -321,6 +324,10 @@ def scan_text(text: str, path: str, area: str, spy=None) -> list[Finding]:
                     rule_id = guide = "ssh_open"
             elif rules.is_placeholder(value) or rule_id == "seed" and not rules.is_seed(value):
                 continue
+            elif rules.is_impossible(rule_id, value) or guide in ("token", "cloud") and rule_id not in ("jwt", "docker") and rules.is_filler(value):
+                continue
+            elif rule_id == "google" and _FIREBASE.search(text, max(0, m.start() - 1500), m.end() + 1500):
+                rule_id, severity = "google_web", REVISAR
             elif rule_id == "jwt":
                 line = text[text.rfind("\n", 0, m.start()) + 1:m.start()][-80:]
                 claims = rules.jwt_claims(value)
@@ -331,6 +338,8 @@ def scan_text(text: str, path: str, area: str, spy=None) -> list[Finding]:
             elif rule_id == "url_password":
                 host = m.end() - 1
                 near = bool(_LOCAL_HOST.match(text, host) or _PLAIN_HOST.match(text, host))
+                if _MANUAL_HOST.match(text, host):
+                    continue
                 if text[max(0, m.start() - 6):m.start()] == "dotenv" or rules.is_trivial(value) and (near or test or style == PROSE):
                     continue
                 if invented:
@@ -343,6 +352,8 @@ def scan_text(text: str, path: str, area: str, spy=None) -> list[Finding]:
         for var, value, quoted, start, end in rules.assignments(text, low):
             if quoted and _JOINED.match(text, end):
                 continue  # `"abc" + otra`: es un trozo, no una clave entera
+            if translated and (" " in value or not re.search(r"\d", value)) or local and rules.is_trivial(value):
+                continue
             if rules.generic_is_real(var, value, quoted, style, test):
                 add("generic", "password", REVISAR, start, end, var=var)
     return list(found.values())
@@ -388,7 +399,22 @@ def _apply_location(f: Finding) -> Finding:
         f.note = "Los archivos .env suelen guardar claves de proyectos. Lo importante es que no se suba a Git."
     elif TEST_FILE.search(f.path):
         f.note = "Está en una carpeta de pruebas o ejemplos, así que puede ser inventada."
+        if f.rule == "private_key":
+            f.severity = REVISAR
     return f
+
+
+def _apply_git(found: list[Finding]) -> None:
+    """Un .env que Git deja fuera es justo donde deben estar las claves de un proyecto."""
+    mine = [f for f in found if os.path.basename(f.path).lower().startswith(".env") and f.severity != EN_SU_SITIO
+            and not (CLOUD_DIR.search(f.path) or EXPOSED_DIR.search(f.path))]
+    out = historial.ignored(mine[0].path) if mine else None
+    for f in mine:
+        if out:
+            f.severity = EN_SU_SITIO
+            f.note = "Git deja fuera este archivo, así que no se sube con el proyecto. Es el sitio correcto, solo no lo compartas."
+        elif out is False:
+            f.note = "Git no deja fuera este archivo: si guardas el proyecto, la clave se guarda con él. Añádelo a .gitignore."
 
 
 def _in_trash(f: Finding, path: str, before: str) -> Finding:
@@ -546,7 +572,10 @@ class Worker:
         if inside:
             if any(f.rule == "password_export" for f in found):
                 inside = []
-            out.findings += [place(f) for f in inside]
+            inside = [place(f) for f in inside]
+            if not trash:
+                _apply_git(inside)
+            out.findings += inside
         else:
             out.clean.append(mark)
 

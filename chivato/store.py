@@ -24,7 +24,7 @@ class Store:
     def __init__(self, folder: Path | None = None):
         self.folder = folder or data_dir()
         self.file = self.folder / "memoria.json"
-        self.data = {"last": None, "known": [], "scanned": [], "ignored": {}, "selected": None, "folders": [],
+        self.data = {"last": None, "known": [], "scanned": [], "ignored": {}, "quiet": [], "selected": None, "folders": [],
                      "offered": ["terminal", "home", "drive", "wsl"], "rules": "",
                      "same": {}, "history": [], "bait": None, "emergency": [], "ai": {"when": "", "summary": "", "opinions": {}}}
         self.recovered = False
@@ -105,6 +105,8 @@ class Store:
         """¿Lo ha descartado la persona, o es su clave cebo?"""
         if cebo.is_bait(self.data["bait"], f.path):
             return True
+        if any(matches(rule, f) for rule in self.data["quiet"]):
+            return True
         # Si en el mismo archivo aparecen más claves que cuando se descartó, vuelve a avisar.
         return f.count <= self.data["ignored"].get(f.id, 0)
 
@@ -114,9 +116,15 @@ class Store:
             self.data["ignored"][one.id] = one.count
         self.save()
 
+    def ignore_similar(self, rule: dict) -> None:
+        """Descarta todos los avisos de una carpeta que cumplen la regla, también los que salgan más adelante."""
+        if rule not in self.data["quiet"]:
+            self.data["quiet"].append(rule)
+        self.save()
+
     def restore_ignored(self) -> None:
         """Vuelve a enseñar todo lo descartado."""
-        self.data["ignored"] = {}
+        self.data["ignored"], self.data["quiet"] = {}, []
         self.save()
 
     def record(self, result: Result, now: datetime | None = None) -> dict:
@@ -136,7 +144,7 @@ class Store:
         missing = {i: f for i, f in known.items() if i not in current}
         resolved = [f for f in missing.values() if gone(f)]
         kept = [f for f in missing.values() if not gone(f)]
-        new = [i for i, f in current.items() if i not in known and f.area in before and not updated]
+        new = [i for i, f in current.items() if i not in known and f.area in before and not updated and not self.is_ignored(f)]
 
         merged = list(current.values()) + kept
         order = {URGENTE: 0, REVISAR: 1, EN_SU_SITIO: 2}
@@ -167,6 +175,42 @@ class Store:
         self.data["history"] = [*self.data["history"], nota.point(counts(self.united()), self.data["last"]["when"], updated)][-nota.MOST:]
         self.save()
         return self.data["last"]
+
+
+_WEIGHT = {EN_SU_SITIO: 0, REVISAR: 1, URGENTE: 2}
+
+
+def similar(f: Finding, folder: str, any_kind: bool = False) -> dict:
+    """La regla para descartar los avisos como este de una carpeta. Nunca tapa algo más grave que lo que se está descartando."""
+    return {"folder": folder, "rule": "*" if any_kind else f.rule, "most": REVISAR if any_kind else f.severity}
+
+
+def matches(rule: dict, f: Finding) -> bool:
+    """¿Está este aviso entre los que descarta la regla?"""
+    path, folder = f.path.lower(), rule["folder"].lower().rstrip("\\/")
+    return (rule["rule"] in ("*", f.rule) and _WEIGHT[f.severity] <= _WEIGHT[rule["most"]]
+            and (path == folder or path.startswith((folder + "\\", folder + "/"))))
+
+
+# Ahí acaban las claves olvidadas: silenciarlas enteras taparía justo lo que hay que ver.
+_NEVER = {"downloads", "descargas", "desktop", "escritorio", "documents", "documentos", "dropbox", "google drive", "mi unidad"}
+
+
+def folders(f: Finding) -> list[str]:
+    """Las carpetas que se pueden descartar enteras: la del archivo y la de su proyecto. Nunca el disco, la carpeta personal ni Descargas."""
+    path = Path(f.path)
+    if not path.is_absolute():  # un programa o una variable, no un archivo
+        return []
+    first = path if path.is_dir() else path.parent
+    project = next((p for p in (first, *first.parents) if (p / ".git").exists()), first)
+    home = Path.home()
+
+    def small(p: Path) -> bool:
+        inside = p.relative_to(p.anchor).parts
+        if p.name.lower() in _NEVER or p.name.lower().startswith("onedrive"):
+            return False
+        return bool(inside) and p != home and p not in home.parents and not (inside[0].lower() in ("home", "users") and len(inside) <= 2)
+    return [str(p) for p in dict.fromkeys((first, project)) if small(p)]
 
 
 def counts(findings: list[Finding]) -> dict[str, int]:

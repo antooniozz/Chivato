@@ -17,9 +17,10 @@ from chivato import arreglar, comprobar, papelera
 from chivato.arreglar import CannotFix, fixes
 from chivato.rules import EN_SU_SITIO, REVISAR
 from chivato.scanner import Area, Finding, Scanner
+from tests.casos import github
 
 RND = "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5"
-GITHUB = "gh" + "p_" + RND
+GITHUB = github(RND[:30])
 PASSWORD = "Tr3bol-" + "Verde!92"
 
 
