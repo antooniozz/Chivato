@@ -16,7 +16,7 @@ from datetime import date
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from . import (abrir, arreglar, cebo, comprobar, emergencia, externos, ficha, filtraciones, freno, ia, nota, paquetes, repetidas,
+from . import (__version__, abrir, actualizar, arreglar, cebo, comprobar, emergencia, externos, ficha, filtraciones, freno, ia, nota, paquetes, repetidas,
                scanner, vigilar)
 from .lista import AlertList, search
 from .piezas import CopyText, LevelTile, MenuRow, NoteChart, number, plural, shorten
@@ -62,6 +62,7 @@ class App(tk.Tk):
         self.ai_busy = False
         self.ai_error = ""
         self.ai_stop = threading.Event()
+        self.looking = False  # preguntando si hay versión nueva
         self.wanted = ""  # lo que se está buscando entre los avisos
         self.list_top = 0.0  # por dónde iba la lista al abrir un aviso
         self.bind("<Escape>", self._go_back)
@@ -138,7 +139,9 @@ class App(tk.Tk):
         bottom.pack(side="bottom", fill="x")
         self.start = self.button(bottom, "Comenzar", self.begin, "Main.TButton", fill="x")
         tk.Label(bottom, text="No borro ni envío nada si no me lo pides tú, aviso por aviso.", bg=BG, fg=MUTED,
-                 font=(FONT, 9)).pack(pady=(self.px(8), 0))
+                 font=(FONT, 9), bd=0, pady=0).pack(pady=(self.px(7), 0))
+        self.version = self._link(bottom, f"Chivato {__version__} · ¿Hay una versión nueva?", self._look_version, back=BG)
+        self.version.configure(anchor="center")
 
         title, text = "¡Hola! Soy Chivato", "Busco contraseñas y claves olvidadas en tu PC y te digo qué hacer con ellas."
         if self.winfo_screenheight() - self.px(90) < self.px(800):  # pantalla baja: el pájaro va al lado
@@ -167,7 +170,7 @@ class App(tk.Tk):
                        10, MUTED, bg=CARD, pady=(self.px(2), 0))
 
         outer = ttk.Frame(self.body, style="Card.TFrame")
-        outer.pack(fill="x", pady=(self.px(12), self.px(16)))
+        outer.pack(fill="x", pady=(self.px(12), self.px(10)))
         menu = tk.Frame(outer, bg=CARD)
         gap = 3 if self.winfo_screenheight() - self.px(90) < self.px(680) else 8  # sin sitio, las filas se juntan para que quepan todas
         menu.pack(fill="x", padx=self.px(10), pady=self.px(8))
@@ -197,6 +200,37 @@ class App(tk.Tk):
                 self.after(100, self._wait_areas)
         else:
             self._draw_places()
+
+    def _look_version(self) -> None:
+        """Mira si hay una versión nueva y, si la hay, ofrece abrir la página de descarga."""
+        if not self.looking:
+            self.looking = True
+            self.version.configure(text="Mirándolo...")
+            self._in_background(self._ask_version, self._say_version)
+
+    @staticmethod
+    def _ask_version() -> tuple[str, bool]:
+        """(versión nueva o la frase del fallo, ¿ha ido bien?)."""
+        try:
+            return actualizar.newer(), True
+        except actualizar.Failed as e:
+            return str(e), False
+
+    def _say_version(self, answer) -> None:
+        """Cuenta el resultado. Si ya se ha cambiado de pantalla, no molesta."""
+        self.looking = False
+        if self.screen != "start" or not self.version.winfo_exists():
+            return
+        text, fine = answer if len(answer) == 2 else (answer[0], False)
+        if not fine:
+            self.version.configure(text="No he podido mirarlo. Pulsa para probar otra vez")
+        elif not text:
+            self.version.configure(text=f"Chivato {__version__} · Tienes la última versión")
+        else:
+            self.version.configure(text=f"Hay una versión nueva: la {text}")
+            if messagebox.askyesno("Chivato", f"Tienes la {__version__} y ya está la {text}.\n\nPara actualizar, descarga el instalador y ábrelo "
+                                   "con Chivato cerrado. No pierdes tus avisos ni lo que has descartado.\n\n¿Abro la página?", parent=self):
+                webbrowser.open(actualizar.PAGE)
 
     @staticmethod
     def _arrow(change: int) -> str:
@@ -732,10 +766,10 @@ class App(tk.Tk):
         found = self.store.findings()
         self._look_up(self.all_mine, lambda: filtraciones.mine(found), draw)
 
-    def _link(self, parent, text: str, command, size=9) -> tk.Label:
+    def _link(self, parent, text: str, command, size=9, back=CARD) -> tk.Label:
         """Un texto que se pulsa, también con el teclado."""
-        link = tk.Label(parent, text=text, bg=CARD, fg=MAIN, font=(FONT, size, "underline"), cursor="hand2", anchor="w", bd=0, pady=0, width=1,
-                        takefocus=1, highlightthickness=1, highlightbackground=CARD, highlightcolor=MAIN)
+        link = tk.Label(parent, text=text, bg=back, fg=MAIN, font=(FONT, size, "underline"), cursor="hand2", anchor="w", bd=0, pady=0, width=1,
+                        takefocus=1, highlightthickness=1, highlightbackground=back, highlightcolor=MAIN)
         link.pack(fill="x", pady=(self.px(2), 0))
         for event in ("<Button-1>", "<Return>"):
             link.bind(event, lambda e: command())

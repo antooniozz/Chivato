@@ -32,6 +32,8 @@ Descarga [Chivato-instalador.exe](https://github.com/antooniozz/Chivato/releases
 > formas**. Si prefieres comprobar antes que el archivo es el que crea GitHub con este código, compara su huella con la de `SHA256SUMS` o ejecuta
 > `gh attestation verify Chivato-instalador.exe --repo antooniozz/Chivato`.
 
+Para actualizar, pulsa **¿Hay una versión nueva?** en la pantalla inicial. Descarga el instalador y ábrelo con Chivato cerrado: se conservan tus avisos.
+
 Para quitarlo, ve a **Configuración > Aplicaciones**. Eso también desactiva la protección automática. Lo que Chivato recuerda se queda en
 `%USERPROFILE%\.chivato`, por si quieres borrarlo también.
 
@@ -95,6 +97,7 @@ Para buscar no usa internet. Solo se conecta cuando pulsas uno de estos botones:
 | **¿Sigue activa?** | Esa clave, y solo hacia la web oficial de su servicio |
 | **Buscar** y **Comprobar**, en «Revisar mis filtraciones» | Tu correo o la huella de las claves. Está detallado en la [guía](docs/GUIA.md#revisar-mis-filtraciones) |
 | **Analizar**, en «Revisar con IA» | Una ficha de cada aviso para Claude, sin las claves |
+| **¿Hay una versión nueva?** | Nada tuyo. Pregunta a GitHub cuál es la última versión de Chivato |
 | **Paquetes maliciosos** | Nada. Descarga una lista pública (unos 250 MB, que se quedan en unos 25) y la compara en tu PC |
 
 **Anular en…** abre la página del servicio en tu navegador, sin enviarle la clave.
@@ -163,6 +166,7 @@ En [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) cuento las decisiones de diseño
 | `repetidas.py`, `nota.py` | Claves en varios sitios y nota de 0 a 100 |
 | `filtraciones.py`, `emergencia.py` | Correo, contraseñas y claves filtrados, y guía para hackeos |
 | `ia.py` | Segunda opinión de Claude, sin enseñarle las claves |
+| `actualizar.py` | Mira si hay una versión nueva, si se lo pides |
 | `cebo.py` | Clave cebo |
 | `comprobar.py` | Lo único que envía una clave entera por internet, si se lo pides |
 | `externos.py` | Dónde están Git y los programas de Windows que se abren |

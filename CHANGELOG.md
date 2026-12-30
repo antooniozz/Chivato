@@ -9,6 +9,7 @@ el segundo si hay novedades y el tercero si solo hay arreglos.
 
 - **Lo que sé de ella:** cada aviso dice de qué servicio es la clave, qué podría hacer quien la tenga, si caduca y si ya está subida a internet.
 - **Buscar:** si hay muchos avisos, una casilla los filtra según escribes, por archivo, carpeta o tipo.
+- **¿Hay una versión nueva?** En la pantalla inicial. Solo se conecta si lo pulsas, y no instala nada por su cuenta.
 - **Bases de datos:** busca también dentro de los archivos SQLite (`.db`, `.sqlite`), sin modificarlos.
 - **OpenCode:** encuentra las claves que hayas pegado en sus conversaciones.
 

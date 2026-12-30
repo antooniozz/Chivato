@@ -423,6 +423,18 @@ class Window(unittest.TestCase):
                 yield from walk(child)
         return dict(walk(self.app.body))
 
+    def test_new_version(self):
+        self.app.scan = None
+        self.app.show_start()
+        for answer, asked, text in (("9.0.0", True, "la 9.0.0"), ("", False, "Tienes la última"),
+                                    (gui.actualizar.Failed("x"), False, "No he podido")):
+            with mock.patch.object(gui.actualizar, "newer", side_effect=[answer]), mock.patch.object(gui.webbrowser, "open") as web, \
+                    mock.patch.object(gui.messagebox, "askyesno", return_value=True) as ask:
+                self.app._look_version()
+                self.wait(lambda: not self.app.looking)
+            self.assertEqual((asked, asked), (ask.called, web.called))
+            self.assertIn(text, self.app.version.cget("text"))
+
     def test_search_alerts(self):
         found = [Finding(rf"C:\Users\Ana\{name}\a.txt", rule, guide, level, "home", 1, [1]) for name, rule, guide, level in (
             *((f"tienda{n}", "github", "token", URGENTE) for n in range(7)), ("Gestión", "generic", "password", REVISAR))]
