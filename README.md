@@ -170,10 +170,10 @@ En [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) cuento las decisiones de diseño
 ## Pruebas
 
 ```powershell
-python -m unittest discover tests
+python -m tests
 ```
 
-Son 161 y GitHub las pasa en Windows con cada cambio. Trabajan con archivos y claves inventados en carpetas temporales, así que puedes ejecutarlas
+Son más de 150, tardan unos 15 segundos y GitHub las pasa en Windows con cada cambio. Trabajan con archivos y claves inventados en carpetas temporales, así que puedes ejecutarlas
 sin miedo: no usan internet ni tocan tu papelera, tus archivos o tu configuración.
 
 Para no afinar los filtros a ojo hay una lista de claves inventadas que tienen que salir y de textos que no son una clave. Se mide con

@@ -1,6 +1,7 @@
 """El instalador, y que nunca se abra un programa falso de la carpeta actual."""
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -14,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from chivato import externos, historial, ia
+from chivato.scanner import scan_text
 
 
 @unittest.skipUnless(sys.platform == "win32", "solo en Windows")
@@ -45,6 +47,14 @@ class Programs(unittest.TestCase):
             text = file.read_text("utf-8")
             for name in ("wsl.exe", "netstat", "schtasks.exe", "explorer", "powershell.exe"):
                 self.assertNotIn(f'["{name}"', text, file.name)
+
+
+class Samples(unittest.TestCase):
+    def test_the_keys_used_to_try_the_installer_are_still_found(self):
+        """El instalador se prueba en GitHub con una clave inventada. Si un filtro nuevo la descarta, que se sepa aquí."""
+        for name in ("comprobar.py", "probar.ps1", "anterior.py"):
+            line = re.search(r"token = \"gh' \+ '(p_\w+)\"", (ROOT / "empaquetado" / name).read_text("utf-8"))
+            self.assertEqual(["github"], [f.rule for f in scan_text(f'token = "gh{line[1]}"', "a.py", "")], name)
 
 
 @unittest.skipUnless(sys.platform == "win32", "solo en Windows")
