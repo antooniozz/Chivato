@@ -62,7 +62,8 @@ class App(tk.Tk):
         self.ai_busy = False
         self.ai_error = ""
         self.ai_stop = threading.Event()
-        self.looking = False  # preguntando si hay versión nueva
+        self.looking = False  # preguntando si hay versión nueva, o descargándola
+        self.update_stop = threading.Event()
         self.wanted = ""  # lo que se está buscando entre los avisos
         self.list_top = 0.0  # por dónde iba la lista al abrir un aviso
         self.bind("<Escape>", self._go_back)
@@ -124,6 +125,7 @@ class App(tk.Tk):
         """Al cerrar no queda nada en marcha: ni búsquedas, ni consultas, ni descargas."""
         self.cancel.set()
         ia.stop()
+        self.update_stop.set()
         if self.download:
             self.download.cancel()
         for job in self.tk.splitlist(self.tk.call("after", "info")):
@@ -202,14 +204,14 @@ class App(tk.Tk):
             self._draw_places()
 
     def _look_version(self) -> None:
-        """Mira si hay una versión nueva y, si la hay, ofrece abrir la página de descarga."""
+        """Mira si hay una versión nueva y, si la hay, ofrece instalarla."""
         if not self.looking:
             self.looking = True
             self.version.configure(text="Mirándolo...")
             self._in_background(self._ask_version, self._say_version)
 
     @staticmethod
-    def _ask_version() -> tuple[str, bool]:
+    def _ask_version() -> tuple[actualizar.New | str | None, bool]:
         """(versión nueva o la frase del fallo, ¿ha ido bien?)."""
         try:
             return actualizar.newer(), True
@@ -221,16 +223,59 @@ class App(tk.Tk):
         self.looking = False
         if self.screen != "start" or not self.version.winfo_exists():
             return
-        text, fine = answer if len(answer) == 2 else (answer[0], False)
+        new, fine = answer if len(answer) == 2 else (answer[0], False)
         if not fine:
             self.version.configure(text="No he podido mirarlo. Pulsa para probar otra vez")
-        elif not text:
+        elif not new:
             self.version.configure(text=f"Chivato {__version__} · Tienes la última versión")
         else:
-            self.version.configure(text=f"Hay una versión nueva: la {text}")
-            if messagebox.askyesno("Chivato", f"Tienes la {__version__} y ya está la {text}.\n\nPara actualizar, descarga el instalador y ábrelo "
-                                   "con Chivato cerrado. No pierdes tus avisos ni lo que has descartado.\n\n¿Abro la página?", parent=self):
+            self.version.configure(text=f"Hay una versión nueva: la {new.number}")
+            start = f"Tienes la {__version__} y ya está la {new.number}. "
+            if new.digest and actualizar.can_install():
+                if messagebox.askyesno("Chivato", f"{start}\n\nLa descargo de GitHub ({new.size / 2 ** 20:.0f} MB), compruebo que es la original y la instalo. "
+                                       "Chivato se cerrará y se volverá a abrir solo.\n\nNo pierdes tus avisos ni lo que has descartado.\n\n"
+                                       "¿Actualizo ahora?", parent=self):
+                    self._update(new)
+            elif messagebox.askyesno("Chivato", f"{start}\n\nPara actualizar, descarga el instalador y ábrelo con Chivato cerrado. No pierdes tus "
+                                     "avisos ni lo que has descartado.\n\n¿Abro la página?", parent=self):
                 webbrowser.open(actualizar.PAGE)
+
+    def _update(self, new: actualizar.New) -> None:
+        """Descarga la versión nueva sin parar la ventana y, si es la original, la instala."""
+        self.looking = True
+        done = [0.0]
+
+        def say(text: str) -> None:
+            if self.screen == "start" and self.version.winfo_exists():
+                self.version.configure(text=text)
+
+        def work() -> list:
+            try:
+                return [actualizar.download(new, self.update_stop, lambda part: done.__setitem__(0, part)), ""]
+            except actualizar.Failed as e:
+                return ["", str(e)]
+
+        def tick() -> None:
+            if self.looking:
+                say(f"Descargando la {new.number}... {done[0]:.0%}")
+                self.after(200, tick)
+
+        def ready(answer: list) -> None:
+            self.looking = False
+            path, error = answer if len(answer) == 2 else ("", answer[0])
+            say(f"Hay una versión nueva: la {new.number}")
+            if path and self.scan:  # no se corta una búsqueda a medias
+                error = "La versión nueva está lista, pero hay una búsqueda en marcha. Cuando termine, vuelve a pulsar en el enlace de abajo."
+            if path and not error:
+                try:
+                    actualizar.install(path)
+                    self._close()
+                    return
+                except actualizar.Failed as e:
+                    error = str(e)
+            messagebox.showinfo("Chivato", error, parent=self)
+        self._in_background(work, ready)
+        tick()
 
     @staticmethod
     def _arrow(change: int) -> str:
@@ -1525,6 +1570,8 @@ def prepare() -> None:
 def main(results: bool = False) -> None:
     """Abre Chivato. Con `results`, directamente en los avisos."""
     prepare()
+    actualizar.mark_open()
+    threading.Thread(target=actualizar.clean, daemon=True).start()
     turn = vigilar.Turn(data_dir())  # mientras la ventana esté abierta, la revisión semanal espera para guardar
     turn.take(3)
     app = App()

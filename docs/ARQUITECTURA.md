@@ -45,6 +45,8 @@ Chivato lee archivos que pueden venir de cualquiera, así que no se fía de ning
 - Si un archivo está dañado, se apunta como «sin mirar» y la búsqueda sigue.
 - El nombre de un archivo puede llevar órdenes para la IA. Claude se abre sin herramientas y en una carpeta vacía, y su respuesta solo se enseña.
 - Al comprobar una clave no se siguen redirecciones, para que no acabe en otro servidor.
+- Una actualización es un programa que se va a ejecutar. Solo se descarga de GitHub y no se abre si su tamaño o su huella no son los que publica GitHub.
+  Eso evita una descarga dañada o cambiada por el camino, no que alguien entre en la cuenta del proyecto.
 - En el informe HTML todo el texto va escapado, y la página no puede cargar nada de internet.
 
 De lo que no protege es de un programa malicioso que ya esté funcionando con tu usuario, porque podría leer lo mismo que Chivato.

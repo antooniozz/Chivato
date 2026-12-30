@@ -48,6 +48,8 @@ Name: "{autodesktop}\Chivato"; Filename: "{app}\python\pythonw.exe"; Parameters:
 
 [Run]
 Filename: "{app}\python\pythonw.exe"; Parameters: "-I ""{app}\bin\chivato.pyw"""; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,Chivato}"; Flags: nowait postinstall skipifsilent
+; Cuando actualiza el propio Chivato (/ABRIR=1), se vuelve a abrir solo.
+Filename: "{app}\python\pythonw.exe"; Parameters: "-I ""{app}\bin\chivato.pyw"""; WorkingDir: "{app}"; Flags: nowait; Check: OpenAgain
 
 [UninstallRun]
 ; La revisión semanal y el freno en Git apuntan a esta carpeta: se quitan antes de borrarla.
@@ -57,3 +59,23 @@ Filename: "{app}\python\pythonw.exe"; Parameters: "-I ""{app}\bin\quitar.py"""; 
 Type: filesandordirs; Name: "{app}\python"
 Type: filesandordirs; Name: "{app}\chivato"
 Type: filesandordirs; Name: "{app}\bin"
+
+[Code]
+function OpenAgain: Boolean;
+begin
+  Result := ExpandConstant('{param:ABRIR|0}') = '1';
+end;
+
+{ Chivato abre este instalador y se cierra. Se le esperan hasta 20 segundos, para que no queden archivos en uso. }
+function InitializeSetup: Boolean;
+var
+  Tries: Integer;
+begin
+  Tries := 0;
+  while OpenAgain and CheckForMutexes('ChivatoAbierto') and (Tries < 100) do
+  begin
+    Sleep(200);
+    Tries := Tries + 1;
+  end;
+  Result := True;
+end;

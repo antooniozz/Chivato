@@ -426,7 +426,7 @@ class Window(unittest.TestCase):
     def test_new_version(self):
         self.app.scan = None
         self.app.show_start()
-        for answer, asked, text in (("9.0.0", True, "la 9.0.0"), ("", False, "Tienes la última"),
+        for answer, asked, text in ((gui.actualizar.New("9.0.0"), True, "la 9.0.0"), (None, False, "Tienes la última"),
                                     (gui.actualizar.Failed("x"), False, "No he podido")):
             with mock.patch.object(gui.actualizar, "newer", side_effect=[answer]), mock.patch.object(gui.webbrowser, "open") as web, \
                     mock.patch.object(gui.messagebox, "askyesno", return_value=True) as ask:
@@ -434,6 +434,33 @@ class Window(unittest.TestCase):
                 self.wait(lambda: not self.app.looking)
             self.assertEqual((asked, asked), (ask.called, web.called))
             self.assertIn(text, self.app.version.cget("text"))
+
+    def test_update_from_the_app(self):
+        self.app.scan = None
+        self.app.show_start()
+        new = gui.actualizar.New("9.0.0", 5, "a" * 64)
+        up = gui.actualizar
+        for result, closes in ((up.Failed("No es el original"), False), ("C:\\x\\instalador.exe", True)):
+            with mock.patch.object(up, "newer", return_value=new), mock.patch.object(up, "can_install", return_value=True), \
+                    mock.patch.object(up, "download", side_effect=[result]), mock.patch.object(up, "install") as install, \
+                    mock.patch.object(self.app, "_close") as close, mock.patch.object(gui, "messagebox") as box:
+                box.askyesno.return_value = False
+                self.app._look_version()
+                self.wait(lambda: not self.app.looking)
+                self.assertFalse(up.download.called)  # sin su permiso no se descarga nada
+                box.askyesno.return_value = True
+                self.app._look_version()
+                self.wait(lambda: up.download.called and not self.app.looking)
+                self.assertEqual((closes, closes, not closes), (install.called, close.called, box.showinfo.called))
+
+    def test_update_waits_for_the_search(self):
+        up = gui.actualizar
+        with mock.patch.object(up, "download", return_value="x"), mock.patch.object(up, "install") as install, mock.patch.object(gui, "messagebox") as box:
+            self.assertIsNotNone(self.app.scan)
+            self.app._update(up.New("9.0.0", 5, "a" * 64))
+            self.wait(lambda: not self.app.looking)
+        self.assertFalse(install.called)
+        self.assertIn("búsqueda en marcha", box.showinfo.call_args[0][1])
 
     def test_search_alerts(self):
         found = [Finding(rf"C:\Users\Ana\{name}\a.txt", rule, guide, level, "home", 1, [1]) for name, rule, guide, level in (

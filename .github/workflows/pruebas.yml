@@ -78,6 +78,8 @@ jobs:
       - name: Instalar la anterior, actualizar, usar y desinstalar
         shell: pwsh
         run: ./empaquetado/probar.ps1 -Anterior anterior\Chivato-instalador.exe
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: Chivato-instalador
