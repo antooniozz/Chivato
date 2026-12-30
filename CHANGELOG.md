@@ -5,6 +5,8 @@ el segundo si hay novedades y el tercero si solo hay arreglos.
 
 ## [Sin publicar]
 
+## [0.3.0] - 2026-12-30
+
 ### Nuevo
 
 - **Lo que sé de ella:** cada aviso dice de qué servicio es la clave, qué podría hacer quien la tenga, si caduca y si ya está subida a internet.
@@ -55,6 +57,7 @@ el segundo si hay novedades y el tercero si solo hay arreglos.
 
 Primera versión publicada, con un instalador que no necesita Python ni permisos de administrador.
 
-[Sin publicar]: https://github.com/antooniozz/Chivato/compare/v0.2.0...develop
+[Sin publicar]: https://github.com/antooniozz/Chivato/compare/v0.3.0...develop
+[0.3.0]: https://github.com/antooniozz/Chivato/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/antooniozz/Chivato/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/antooniozz/Chivato/releases/tag/v0.1.0
