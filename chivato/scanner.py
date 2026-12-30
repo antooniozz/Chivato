@@ -15,7 +15,7 @@ import subprocess
 import sys
 import threading
 from array import array
-from bisect import bisect
+from bisect import bisect, bisect_left
 from dataclasses import asdict, dataclass, field
 from functools import lru_cache
 from hashlib import blake2b
@@ -288,13 +288,21 @@ def scan_text(text: str, path: str, area: str, spy=None) -> list[Finding]:
     taken: list[tuple[int, int]] = []  # siempre en orden y sin solaparse
     found: dict[str, Finding] = {}
 
+    breaks: list[int] = []  # dónde acaba cada línea; solo se calcula si hay algo que señalar
+
+    def line_of(at: int) -> int:
+        if not breaks:
+            breaks.extend(m.start() for m in re.finditer("\n", text))
+            breaks.append(len(text))
+        return bisect_left(breaks, at) + 1
+
     def add(rule_id, guide, severity, start, end, var=""):
         i = bisect(taken, (start, end))
         if i and taken[i - 1][1] > start or i < len(taken) and taken[i][0] < end:
             return
         taken.insert(i, (start, end))
         if spy:
-            spy(rule_id, text[start:end], text.count("\n", 0, start) + 1, var)
+            spy(rule_id, text[start:end], line_of(start), var)
         f = found.get(rule_id)
         if f is None:
             guide = "history" if history else "ai_chat" if chat else "log" if ext == ".log" else guide
@@ -303,7 +311,7 @@ def scan_text(text: str, path: str, area: str, spy=None) -> list[Finding]:
         if rule_id != "private_key":  # de esas solo se lee la cabecera, que es igual en todas
             f.marks |= {_seal(text[start:end])}
         if len(f.lines) < MAX_LINES:
-            f.lines.append(text.count("\n", 0, start) + 1)
+            f.lines.append(line_of(start))
         if var and var not in f.names and len(f.names) < 5:
             f.names.append(var)
 

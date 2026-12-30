@@ -154,6 +154,7 @@ En [docs/ARQUITECTURA.md](docs/ARQUITECTURA.md) cuento las decisiones de diseño
 | `rules.py` | Qué se busca, cómo se descartan los falsos avisos y cómo se explica |
 | `historial.py`, `papelera.py`, `contenido.py` | Git, papelera, comprimidos y documentos |
 | `huecos.py` | Navegadores, programas, puertos y ajustes |
+| `abrir.py` | Ver la línea de una clave y abrir el archivo en el editor |
 | `arreglar.py` | Lo único que borra o cambia tus archivos |
 | `freno.py`, `vigilar.py` | Freno en Git y revisión semanal |
 | `paquetes.py` | Paquetes y extensiones, y la descarga de la lista |

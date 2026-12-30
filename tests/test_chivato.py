@@ -83,6 +83,12 @@ class Detection(unittest.TestCase):
         f = scan_text(f"hola\n\n{GITHUB}\n{GITHUB}\n", "a.txt", "t")[0]
         self.assertEqual(([3, 4], 2), (f.lines, f.count))
 
+    def test_lines_are_counted_like_an_editor(self):
+        for text, line in ((GITHUB, 1), ("\n" + GITHUB, 2), ("a\r\n\r\n" + GITHUB + "\r\n", 3), ("x\n" * 500 + GITHUB, 501)):
+            seen = []
+            self.assertEqual([line], scan_text(text, "a.txt", "t", lambda rule, value, at, name: seen.append(at))[0].lines)
+            self.assertEqual([line], seen)
+
     def test_name_never_includes_other_lines(self):
         for before in (GITHUB, RND, "api", "\u0130" + RND):
             for f in scan_text(f"{before}\nDB_PASSWORD={PASSWORD}\n{before}\napiKey={RND}\n", "a.env", "t"):
