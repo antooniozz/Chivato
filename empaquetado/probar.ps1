@@ -1,4 +1,6 @@
 ﻿# Instala, usa y desinstala Chivato como lo haría una persona. Es para la máquina de pruebas de GitHub: cambia la configuración de Git y las tareas.
+# Con -Anterior instala antes esa versión y luego la nueva encima, como quien actualiza.
+param([string]$Anterior)
 $ErrorActionPreference = 'Stop'
 if (-not $env:CI) { throw 'Solo en la máquina de pruebas.' }
 $app = "$env:LOCALAPPDATA\Programs\Chivato"
@@ -7,8 +9,20 @@ $env:CHIVATO_HOME = "$env:RUNNER_TEMP\memoria"
 
 function Assert-That($ok, $what) { if (-not $ok) { throw "Falla: $what" }; "Bien: $what" }
 
-$p = Start-Process dist\Chivato-instalador.exe '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER' -Wait -PassThru
-Assert-That ($p.ExitCode -eq 0) 'se instala sin permisos de administrador'
+function Install($file) { (Start-Process $file '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER' -Wait -PassThru).ExitCode -eq 0 }
+
+if ($Anterior) {
+    Assert-That (Install $Anterior) 'se instala la versión anterior'
+    & "$app\python\python.exe" -I empaquetado\anterior.py dejar "$env:RUNNER_TEMP\casa"
+    Assert-That ($LASTEXITCODE -eq 0) 'la versión anterior funciona y deja su memoria'
+}
+Assert-That (Install dist\Chivato-instalador.exe) 'se instala sin permisos de administrador'
+$version = & "$app\python\python.exe" -I -c "import sys; sys.path.insert(0, r'$app'); import chivato; print(chivato.__version__)"
+Assert-That ($version -eq (Get-Item dist\Chivato-instalador.exe).VersionInfo.ProductVersion.Trim()) 'la versión instalada es la nueva'
+if ($Anterior) {
+    & "$app\python\python.exe" -I empaquetado\anterior.py comprobar "$env:RUNNER_TEMP\casa"
+    Assert-That ($LASTEXITCODE -eq 0) 'al actualizar se conservan los avisos, lo descartado y la protección'
+}
 Assert-That (Test-Path $menu) 'aparece en el menú Inicio'
 
 & "$app\python\python.exe" -I empaquetado\comprobar.py

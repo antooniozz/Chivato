@@ -1,6 +1,7 @@
 """El instalador, y que nunca se abra un programa falso de la carpeta actual."""
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -13,7 +14,9 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+import chivato
 from chivato import externos, historial, ia
+from chivato.scanner import scan_text
 
 
 @unittest.skipUnless(sys.platform == "win32", "solo en Windows")
@@ -45,6 +48,30 @@ class Programs(unittest.TestCase):
             text = file.read_text("utf-8")
             for name in ("wsl.exe", "netstat", "schtasks.exe", "explorer", "powershell.exe"):
                 self.assertNotIn(f'["{name}"', text, file.name)
+
+
+class Changelog(unittest.TestCase):
+    def test_this_version_is_explained(self):
+        """Sin esto se podría publicar una versión sin decir qué cambia."""
+        sys.path.insert(0, str(ROOT / "empaquetado"))
+        self.addCleanup(sys.path.remove, str(ROOT / "empaquetado"))
+        from novedades import FILE, section
+        text = FILE.read_text("utf-8")
+        news = section(chivato.__version__, text)
+        self.assertTrue(news)
+        self.assertNotIn("## [", news)
+        self.assertNotIn("]: http", news)
+        self.assertIn(f"\n[{chivato.__version__}]: ", text)
+        self.assertEqual("", section("9.9.9", text))
+        self.assertIn(f'\nversion = "{chivato.__version__}"\n', (ROOT / "pyproject.toml").read_text("utf-8"))
+
+
+class Samples(unittest.TestCase):
+    def test_the_keys_used_to_try_the_installer_are_still_found(self):
+        """El instalador se prueba en GitHub con una clave inventada. Si un filtro nuevo la descarta, que se sepa aquí."""
+        for name in ("comprobar.py", "probar.ps1", "anterior.py"):
+            line = re.search(r"token = \"gh' \+ '(p_\w+)\"", (ROOT / "empaquetado" / name).read_text("utf-8"))
+            self.assertEqual(["github"], [f.rule for f in scan_text(f'token = "gh{line[1]}"', "a.py", "")], name)
 
 
 @unittest.skipUnless(sys.platform == "win32", "solo en Windows")

@@ -47,6 +47,43 @@ Chivato lee archivos que pueden venir de cualquiera, así que no se fía de ning
 
 De lo que no protege es de un programa malicioso que ya esté funcionando con tu usuario, porque podría leer lo mismo que Chivato.
 
+## Cómo se prueba y se publica
+
+```mermaid
+flowchart LR
+  C[cambio en una rama] --> E[estilo] & P[pruebas<br>Python 3.12, 3.13 y 3.14] & I[instalador]
+  E & P & I --> T{Todo bien}
+  T --> D[develop]
+  D --> R[release/X.Y.Z] --> M[main]
+  M -->|etiqueta vX.Y.Z| B[borrador de la versión]
+```
+
+GitHub comprueba cada cambio en su rama, antes de que llegue a `main`, y todo otra vez cada lunes, porque Windows, Python y Git también cambian.
+
+- **Pruebas:** todas, con `python -m tests`. En GitHub, una prueba saltada cuenta como fallo.
+- **Instalador:** se crea y se usa en una máquina limpia. Instala la versión publicada, deja avisos y descartes, instala la nueva encima y comprueba
+  que no se ha perdido nada. Después busca, para un guardado con el freno, abre la ventana y desinstala.
+- **Todo bien:** solo sale en verde si ha pasado lo anterior. Sin ella no se crea ninguna versión.
+
+### Ramas
+
+El proyecto sigue Git Flow. Las ramas se juntan con `git merge --no-ff`, para que se vea de dónde viene cada cambio, y solo si están en verde.
+
+| Rama | Para qué | Sale de | Vuelve a |
+| --- | --- | --- | --- |
+| `main` | Lo publicado. Cada versión lleva su etiqueta | | |
+| `develop` | Lo que irá en la próxima versión | `main` | |
+| `feature/nombre` | Un cambio, pequeño y de un solo tema | `develop` | `develop` |
+| `release/X.Y.Z` | Preparar una versión: número, fecha y retoques | `develop` | `main` y `develop` |
+| `hotfix/X.Y.Z` | Un arreglo urgente de lo publicado | `main` | `main` y `develop` |
+
+### Publicar una versión
+
+1. Cada cambio que note quien usa Chivato se apunta en `CHANGELOG.md`, en «Sin publicar», dentro de su propia rama.
+2. En `release/X.Y.Z`, cambia el número en `chivato/__init__.py` y `pyproject.toml`, y pasa lo apuntado a `## [X.Y.Z] - fecha`.
+3. Júntala con `main`, sube la etiqueta `vX.Y.Z` y junta `main` con `develop`.
+4. GitHub crea el instalador, lo prueba y deja un borrador con el texto del changelog. Se hace público al pulsar «Publish».
+
 ## Añadir un tipo de clave
 
 Escribe la regla en `rules.py`, con las palabras fijas que se buscan antes de usar la expresión regular, y su explicación en `GUIDES`. Luego añade a
