@@ -89,6 +89,26 @@ GUIDES = {
             "Si es de un proyecto, asegúrate de que el archivo no se sube a Git.",
         ),
     ),
+    "account": Guide(
+        "Correo con su contraseña",
+        "Hay un correo y, justo al lado, lo que parece su contraseña.",
+        "Quien lo lea tiene las dos cosas que hacen falta para entrar en la cuenta. Además probará la misma pareja en otras webs.",
+        (
+            "Comprueba si es una contraseña tuya y de qué web es.",
+            "Cámbiala allí y en cualquier otro sitio donde uses la misma. Activa también la verificación en dos pasos.",
+            "Guarda la nueva en un gestor de contraseñas y borra esta de aquí.",
+        ),
+    ),
+    "card": Guide(
+        "Tarjeta de banco",
+        "Es un número que cumple la fórmula de las tarjetas de crédito y débito, escrito sin proteger.",
+        "Con el número, la caducidad y el código de seguridad se puede comprar por internet en tu nombre.",
+        (
+            "Comprueba si es una tarjeta tuya y si sigue en vigor.",
+            "Borra el número de aquí. Si necesitas tenerlo a mano, guárdalo en un gestor de contraseñas.",
+            "Si alguien ha podido verlo, bloquea la tarjeta desde la aplicación de tu banco y pide otra.",
+        ),
+    ),
     "url": Guide(
         "Dirección con la contraseña dentro",
         "Es una dirección de conexión (a una base de datos o una web) que lleva el usuario y la contraseña escritos.",
@@ -657,6 +677,8 @@ def generic_is_real(name: str, value: str, quoted: bool, style: str, test: bool 
 
 REASONS = {
     "generic": "Un nombre que suena a contraseña o clave va seguido de un valor que parece real.",
+    "card": "Tiene la longitud, el comienzo y el número de control de una tarjeta, y está escrito como tal o junto a palabras que hablan de ella.",
+    "account": "Un correo va seguido de un texto con la forma de una contraseña.",
     "google_web": "Es una clave de Google dentro de la configuración de Firebase. Esas van a la vista en las webs y las aplicaciones: "
                   "comprueba en Google Cloud que solo sirva para lo que usas.",
     "private_key": "Tiene la cabecera y el contenido de una clave privada.",

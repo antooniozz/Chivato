@@ -21,7 +21,7 @@ from functools import lru_cache
 from hashlib import blake2b
 from pathlib import Path
 
-from . import bases, contenido, historial, paquetes, papelera, rules
+from . import bases, contenido, historial, paquetes, papelera, personales, rules
 from .externos import system
 from .rules import CODE, CONFIG, EN_SU_SITIO, PROSE, REVISAR, URGENTE
 
@@ -50,6 +50,7 @@ CODE_EXT = set(
 PROSE_EXT = {".md", ".mdx", ".rst", ".jsonl", ".log"}
 CERT_EXT = {".pfx", ".p12", ".jks", ".keystore", ".ppk"}
 DOC_EXT = {".txt", ".md", ".csv", ".xlsx", ".xls", ".docx", ".doc", ".odt", ".ods", ".pdf", ".rtf"}
+OFFICE_FILE = re.compile(r"(?i)\.(?:docx|xlsx|pptx|od[tsp])[\\/]")  # lo de dentro de un documento de Office
 PASSWORD_FILE = re.compile(r"(?i)passwords?|contrase(?:ñ|n)as?|(?:^|[\W_])claves?(?:[\W_]|$)")
 PASSWORD_EXPORT = re.compile(
     r"(?i)^(?:bitwarden_export|lastpass_export|.*\.1pux$|(?:google |microsoft )?(?:chrome|edge|brave|firefox|opera)"
@@ -173,7 +174,8 @@ def version() -> str:
     """Cambia cuando cambian los filtros: entonces hay que volver a mirarlo todo."""
     here = Path(__file__).parent
     return blake2b(b"".join((here / f).read_bytes() for f in
-                            ("rules.py", "scanner.py", "huecos.py", "historial.py", "contenido.py", "bases.py", "papelera.py", "paquetes.py")),
+                            ("rules.py", "scanner.py", "huecos.py", "historial.py", "contenido.py", "bases.py", "papelera.py", "paquetes.py",
+                             "personales.py")),
                    digest_size=8).hexdigest()
 
 
@@ -364,6 +366,14 @@ def scan_text(text: str, path: str, area: str, spy=None) -> list[Finding]:
                 continue
             if rules.generic_is_real(var, value, quoted, style, test):
                 add("generic", "password", REVISAR, start, end, var=var)
+        if not test:  # en las pruebas de un programa, tarjetas y cuentas son inventadas
+            notes = ext in DOC_EXT or bool(OFFICE_FILE.search(path))
+            for start, end, coded in personales.cards(text, low, notes, text[:text.find("\n") + 1][:1000] if ext == ".csv" else ""):
+                add("card", "card", REVISAR, start, end)
+                if coded and "card" in found:  # basta con que una de las del archivo lo lleve
+                    found["card"].severity = URGENTE
+            for start, end in personales.accounts(text, notes and ext != ".csv"):
+                add("account", "account", REVISAR, start, end)
     return list(found.values())
 
 

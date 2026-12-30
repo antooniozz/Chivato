@@ -11,6 +11,8 @@ el segundo si hay novedades y el tercero si solo hay arreglos.
 - **Buscar:** si hay muchos avisos, una casilla los filtra según escribes, por archivo, carpeta o tipo.
 - **¿Hay una versión nueva?** En la pantalla inicial. Solo se conecta si lo pulsas, y no instala nada por su cuenta.
 - **Bases de datos:** busca también dentro de los archivos SQLite (`.db`, `.sqlite`), sin modificarlos.
+- **Tarjetas de banco:** avisa si hay un número de tarjeta escrito en un archivo. Si va con su código de seguridad, sale como urgente.
+- **Correo con su contraseña:** encuentra notas como `ana@correo.es:Trebol92`, aunque no ponga la palabra «contraseña».
 - **OpenCode:** encuentra las claves que hayas pegado en sus conversaciones.
 
 ### Arreglado
