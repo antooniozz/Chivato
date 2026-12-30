@@ -38,7 +38,8 @@ def can_show(f: Finding) -> bool:
 def _cover(text: str, values: list[str]) -> str:
     """Tapa las claves de una línea, primero las más largas por si una va dentro de otra."""
     for value in values:
-        text = text.replace(value, mask(value))
+        if value in text:  # en un registro puede haber miles, y casi ninguna está en esta línea
+            text = text.replace(value, mask(value))
     return text
 
 
@@ -63,6 +64,7 @@ def places(f: Finding) -> list[Place]:
         values |= {m.group(r.group) for r in RULES if r.id != "private_key" and any(k in text for k in r.keywords)
                    for m in r.pattern.finditer(text)}
         order, lines = sorted(filter(None, values), key=len, reverse=True), _hide_blocks(text).split("\n")
+        covered: dict[int, str] = {}  # los trozos de dos claves cercanas comparten líneas
         own = os.path.isfile(file) and file == label  # ni una versión de Git, ni un ZIP, ni la papelera
         for line, value in dict.fromkeys(hits):
             whole = lines[line - 1]
@@ -70,8 +72,12 @@ def places(f: Finding) -> list[Place]:
             rows = []
             for n in range(max(1, line - AROUND), min(len(lines), line + AROUND) + 1):
                 # Se tapa antes de recortar: si no, podría quedar a la vista media clave.
-                cut = at if n == line else 0
-                left, rest = _cover(lines[n - 1][:cut], order), _cover(lines[n - 1][cut:], order)
+                if n == line:
+                    left, rest = _cover(whole[:at], order), _cover(whole[at:], order)
+                else:
+                    if n not in covered:
+                        covered[n] = _cover(lines[n - 1], order)
+                    left, rest = "", covered[n]
                 near = left[-(WIDE // 3):]
                 row = near + rest[:WIDE - len(near)].rstrip()
                 rows.append((n, ("…" if len(near) < len(left) else "") + row + ("…" if len(near) + len(rest) > WIDE else ""), n == line))
