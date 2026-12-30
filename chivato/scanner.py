@@ -72,6 +72,11 @@ EXAMPLE_FILE = re.compile(r"(?i)\.(?:example|sample|template|dist)(?:\.|$)|\.env
 TEST_FILE = re.compile(r"(?i)[\\/](?:tests?|__tests__|specs?|fixtures|mocks?|examples?)[\\/]|[\\/]test_[^\\/]*$|\.(?:test|spec)\.")
 AI_CHAT = re.compile(r"(?i)[\\/]\.(?:claude[\\/](?:projects|file-history|history)|codex[\\/](?:sessions|history|archived)|"
                      r"gemini[\\/].*[\\/]brain|local[\\/]share[\\/]opencode[\\/](?!auth\.json))")
+# Claude guarda aquí una copia de cada archivo que cambia, sin su nombre. Si es la prueba de un programa, solo se sabe por lo que lleva dentro.
+_AI_COPY = re.compile(r"(?i)[\\/]\.claude[\\/]file-history[\\/]")
+_TEST_CODE = re.compile(r"(?m)^[ \t]{0,12}(?:(?:async )?def test_\w+\(|(?:it|test|describe)\([\"'`])")
+# Lo que Claude apunta para recordar. El nombre es el tema de la nota; lo de dentro se mira igual.
+_AI_NOTE = re.compile(r"(?i)[\\/]\.claude[\\/]projects[\\/][^\\/]+[\\/]memory[\\/]")
 # Material que instalan los asistentes, lleno de ejemplos.
 AI_DOCS = re.compile(r"(?i)[\\/]\.(?:claude|codex|agents|gemini|copilot|opencode|cursor)[\\/](?:.*[\\/])?(?:plugins|skills)$")
 HISTORY_NAMES = {".bash_history", ".zsh_history", ".python_history", ".psql_history", ".mysql_history",
@@ -296,7 +301,10 @@ def scan_text(text: str, path: str, area: str, spy=None) -> list[Finding]:
     history, chat, test = is_history(path), bool(AI_CHAT.search(path)), bool(TEST_FILE.search(path))
     style = PROSE if chat or ext in PROSE_EXT else CODE if ext in CODE_EXT else CONFIG
     saved = bool(SAVED_WEB.search(path)) or ext in (".html", ".htm") and _SAVED_FROM in text[:3000]
-    invented = test and ext in CODE_EXT  # las pruebas de un programa están llenas de contraseñas de mentira
+    if _AI_COPY.search(path) and len(_TEST_CODE.findall(text)) > 1:
+        test = invented = True
+    else:
+        invented = test and ext in CODE_EXT  # las pruebas de un programa están llenas de contraseñas de mentira
     translated, local = bool(rules.TRANSLATION.search(path)), bool(rules.COMPOSE.search(path))
     taken: list[tuple[int, int]] = []  # siempre en orden y sin solaparse
     found: dict[str, Finding] = {}
@@ -407,7 +415,7 @@ def _file_findings(path: str, area: str) -> list[Finding]:
         return [Finding(path, "wallet_file", "wallet", REVISAR, area, reason=rules.reason("wallet_file"))]
     elif ext in DOC_EXT and RECOVERY.search(name) and ext != ".md":
         rule, severity = "recovery_codes", REVISAR
-    elif ext in DOC_EXT and PASSWORD_FILE.search(name) and not ADVICE.search(name):
+    elif ext in DOC_EXT and PASSWORD_FILE.search(name) and not ADVICE.search(name) and not _AI_NOTE.search(path):
         rule, severity = "password_file", REVISAR
     elif ext in {".sql", ".dump", ".bak"} and EXPOSED_DIR.search(path):
         rule, severity = "dump", REVISAR

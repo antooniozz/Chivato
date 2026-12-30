@@ -63,6 +63,17 @@ class ByName(unittest.TestCase):
         self.assertEqual(set(names[2:]), self.found(**dict.fromkeys(names, b"x")))
 
 
+    def test_notes_of_the_assistant(self):
+        with tempfile.TemporaryDirectory() as folder:
+            notes = Path(folder) / ".claude" / "projects" / "web" / "memory"
+            notes.mkdir(parents=True)
+            (notes / "gestor-de-contraseñas.md").write_text("Idea para otro día", "utf-8")
+            (notes / "acceso.md").write_text("token " + github(), "utf-8")
+            (Path(folder) / "mis contraseñas.md").write_text("Las de casa", "utf-8")
+            found = Scanner(processes=0).run([Area("pc", "pc", "", [folder])]).findings
+        self.assertEqual({("acceso.md", "github"), ("mis contraseñas.md", "password_file")}, {(Path(f.path).name, f.rule) for f in found})
+
+
 class Ignored(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
