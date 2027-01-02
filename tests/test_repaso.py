@@ -5,6 +5,7 @@ import sys
 import tempfile
 import tkinter as tk
 import unittest
+from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -62,11 +63,25 @@ class Checks(unittest.TestCase):
             self.assertEqual(n, len(huecos.autorun("home", path, text)), path)
 
     def test_windows(self):
-        bad = {"fDenyTSConnections": 0, "EnableLUA": 0, "SMB1": 1, "EnableCloudClipboard": 1, "CloudClipboardAutomaticUpload": 1}
+        bad = {"fDenyTSConnections": 0, "EnableLUA": 0, "SMB1": 1, "EnableCloudClipboard": 1, "CloudClipboardAutomaticUpload": 1,
+               "CurrentBuild": "19045", "EditionID": "Core"}
         found = huecos.windows("home", lambda root, path, name: bad[name], lambda drive: "2")
-        self.assertEqual({"remote_desktop", "uac", "smb1", "clipboard", "disk"}, {f.rule for f in found})
+        self.assertEqual({"remote_desktop", "uac", "smb1", "clipboard", "disk", "old_windows"}, {f.rule for f in found})
         self.assertEqual([], huecos.windows("home", lambda *a: None, lambda drive: ""))  # si no se sabe, no se avisa
         self.assertEqual([], huecos.windows("home", lambda *a: None, lambda drive: "1"))
+
+    def test_windows_without_updates(self):
+        def look(build, day, edition="Professional"):
+            return huecos.old_windows("home", build, edition, date.fromisoformat(day))
+        self.assertIn("ESU", look(19045, "2027-01-02")[0].note)
+        self.assertEqual("", look(19045, "2027-10-13")[0].note)
+        self.assertEqual("", look(19044, "2027-01-02")[0].note)  # esas actualizaciones solo son para la última versión
+        self.assertEqual([], look(26100, "2026-10-13"))  # el último día aún recibe
+        self.assertEqual("Windows 11 24H2", look(26100, "2026-10-14", "CoreSingleLanguage")[0].path)
+        self.assertEqual([], look(26300, "2027-01-02"))
+        self.assertEqual([], look(99999, "2040-01-01"))  # si no se conoce, no se avisa
+        for edition in ("Enterprise", "EnterpriseS", "Education", "None"):
+            self.assertEqual([], look(19045, "2027-01-02", edition))
 
     def test_open_programs(self):
         with tempfile.TemporaryDirectory() as tmp:

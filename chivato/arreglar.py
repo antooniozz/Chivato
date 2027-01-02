@@ -40,7 +40,7 @@ REVOKE = {
 }
 # Páginas de la Configuración de Windows donde se cambia cada cosa.
 SETTINGS = {"remote_desktop": "ms-settings:remotedesktop", "clipboard": "ms-settings:clipboard", "disk": "ms-settings:deviceencryption",
-            "share": "ms-settings:network-advancedsettings"}
+            "share": "ms-settings:network-advancedsettings", "old_windows": "ms-settings:windowsupdate"}
 # Avisos en los que el archivo entero sobra, o puede sobrar.
 _DELETE = {"recovery_codes", "wallet", "ai_chat", "log", "session_file", "password_export", "password_file", "dump", "trash", "certificate"}
 _LOOSE = {"password", "account", "card", "iban", "token", "cloud", "url", "private_key"}

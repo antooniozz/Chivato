@@ -32,7 +32,7 @@ Aquí está el detalle de cada cosa. Si aún no lo has instalado, empieza por el
 | **Sesiones exportadas** | Grabaciones de tráfico (`.har`), cookies, sesiones de Playwright y contraseñas exportadas de navegadores y gestores |
 | **Otros programas** | Contraseñas mal protegidas en DBeaver, FileZilla, WinSCP, Escritorio remoto, mRemoteNG y rclone; claves de GitHub CLI, Google Cloud, NuGet, pip y Composer; sesiones abiertas en Discord, Telegram, Slack, Signal y Steam |
 | **Carteras y cuentas** | Frases de recuperación y archivos de carteras de criptomonedas, códigos de recuperación de cuentas y redes wifi exportadas |
-| **Windows** | Disco sin cifrar, escritorio remoto activado, protecciones apagadas (control de cuentas, SMB 1), portapapeles en la nube, inicio de sesión automático, contraseñas de instalación, carpetas compartidas y servicios abiertos a la red |
+| **Windows** | Versión sin actualizaciones de seguridad (en las ediciones Home y Pro), disco sin cifrar, escritorio remoto activado, protecciones apagadas (control de cuentas, SMB 1), portapapeles en la nube, inicio de sesión automático, contraseñas de instalación, carpetas compartidas y servicios abiertos a la red |
 | **Paquetes y extensiones** | Paquetes de npm y Python (los que pide cada proyecto y los instalados) y extensiones de VS Code, Cursor, Windsurf o Antigravity denunciados como maliciosos. Necesita descargar antes la lista |
 | **Arranques automáticos** | Proyectos que ejecutan un comando solo con abrirlos en VS Code, Claude Code o Gemini, un truco de los gusanos de npm de 2026 |
 | **Ajustes peligrosos** | Git, SSH, npm o curl configurados para no comprobar el servidor o guardar claves sin cifrar |
