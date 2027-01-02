@@ -9,6 +9,7 @@ el segundo si hay novedades y el tercero si solo hay arreglos.
 
 - **El freno también mira al subir:** para el `git push` si alguno de los guardados que van a salir lleva una clave, aunque ya la hayas quitado del
   archivo. Si ya tenías el freno, pulsa **Completar** en «Protección automática».
+- **Windows sin actualizaciones:** avisa si Microsoft ya no arregla los fallos de tu versión de Windows y te lleva a donde se actualiza.
 
 ## [0.3.1] - 2026-12-30
 
