@@ -305,6 +305,7 @@ class Window(unittest.TestCase):
             on = []
             with mock.patch("chivato.gui.messagebox") as box, mock.patch.object(gui.freno, "supported", lambda: True), \
                     mock.patch.object(gui.vigilar, "active", lambda: bool(on)), mock.patch.object(gui.freno, "active", lambda: bool(on)), \
+                    mock.patch.object(gui.freno, "partial", lambda: False), \
                     mock.patch.object(getattr(gui, name), "install", lambda: on.append(1)), \
                     mock.patch.object(getattr(gui, name), "remove", on.clear):
                 self.app.store.data["last"] = {"when": "2026-01-01T00:00:00"}
@@ -321,6 +322,20 @@ class Window(unittest.TestCase):
                 self.wait(lambda: not self.app.guards[name][2])
                 self.assertEqual([], on)
         self.app.store.data["last"] = None
+
+    def test_old_brake_can_be_completed(self):
+        done = []
+        with mock.patch("chivato.gui.messagebox") as box, mock.patch.object(gui.freno, "supported", lambda: True), \
+                mock.patch.object(gui.vigilar, "active", lambda: False), mock.patch.object(gui.freno, "active", lambda: True), \
+                mock.patch.object(gui.freno, "partial", lambda: not done), mock.patch.object(gui.freno, "install", lambda: done.append(1)), \
+                mock.patch.object(gui.freno, "remove", lambda: self.fail("no había que quitarlo")):
+            box.askyesno.return_value = True
+            self.app.show_guards()
+            button = self.app.guards["freno"][1]
+            self.wait(lambda: str(button.cget("text")) == "Completar")
+            self.app._switch("freno")
+            self.wait(lambda: str(button.cget("text")) == "Quitar")
+        self.assertEqual([1], done)
 
     def test_finding_does_not_change_screen(self):
         self.scan.result.findings.append(finding("a.txt"))

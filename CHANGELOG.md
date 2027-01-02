@@ -5,6 +5,11 @@ el segundo si hay novedades y el tercero si solo hay arreglos.
 
 ## [Sin publicar]
 
+### Nuevo
+
+- **El freno también mira al subir:** para el `git push` si alguno de los guardados que van a salir lleva una clave, aunque ya la hayas quitado del
+  archivo. Si ya tenías el freno, pulsa **Completar** en «Protección automática».
+
 ## [0.3.1] - 2026-12-30
 
 ### Mejor
