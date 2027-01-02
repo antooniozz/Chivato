@@ -11,6 +11,7 @@ import socket
 import subprocess
 import sys
 import time
+from datetime import date
 from pathlib import Path
 
 from .externos import system
@@ -268,6 +269,28 @@ def _registry(root: str, path: str, name: str):
         return None
 
 
+# Hasta cuándo recibe arreglos cada versión de Windows 11, en Home y Pro. Lo publica Microsoft en
+# https://learn.microsoft.com/windows/release-health/windows11-release-information. Hay que añadir cada versión nueva.
+SUPPORT = {22000: ("21H2", date(2023, 10, 10)), 22621: ("22H2", date(2024, 10, 8)), 22631: ("23H2", date(2025, 11, 11)),
+           26100: ("24H2", date(2026, 10, 13)), 26200: ("25H2", date(2027, 10, 12)), 28000: ("26H1", date(2028, 3, 14)),
+           26300: ("26H2", date(2028, 10, 10))}
+ESU = date(2027, 10, 12)  # fin del programa que alarga los arreglos de Windows 10 a los particulares
+
+
+def old_windows(area: str, build: int, edition: str, today: date) -> list[Finding]:
+    """¿Ha dejado Microsoft de arreglar este Windows? Las ediciones de empresa tienen otras fechas: de esas no se dice nada."""
+    if not re.match(r"(?i)core|professional", edition):
+        return []
+    if 10240 <= build < 22000:
+        note = ("Si ya lo apuntaste a las actualizaciones ampliadas (ESU), sigue protegido hasta el 12/10/2027: descarta el aviso."
+                if build == 19045 and today <= ESU else "")
+        return [_finding(area, "Windows 10", "old_windows", "old_windows", REVISAR, "Las actualizaciones normales de Windows 10 acabaron el 14/10/2025.",
+                         note=note)]
+    name, end = SUPPORT.get(build, ("", date.max))
+    return [_finding(area, f"Windows 11 {name}", "old_windows", "old_windows", REVISAR,
+                     f"Esta versión dejó de recibir arreglos de seguridad el {end:%d/%m/%Y}.")] if today > end else []
+
+
 def disk_protection(drive: str) -> str:
     """Lo mismo que enseña el Explorador. No hace falta ser administrador."""
     order = f"(New-Object -ComObject Shell.Application).NameSpace('{drive}').Self.ExtendedProperty('System.Volume.BitLockerProtection')"
@@ -281,7 +304,7 @@ def disk_protection(drive: str) -> str:
 
 
 def windows(area: str, read=_registry, disk=disk_protection) -> list[Finding]:
-    """Protecciones de Windows apagadas y disco sin cifrar."""
+    """Protecciones de Windows apagadas, versión sin arreglos y disco sin cifrar."""
     out = []
     if read("HKEY_LOCAL_MACHINE", r"SYSTEM\CurrentControlSet\Control\Terminal Server", "fDenyTSConnections") == 0:
         out.append(_finding(area, "Escritorio remoto de Windows", "remote_desktop", "remote_desktop", REVISAR,
@@ -292,6 +315,10 @@ def windows(area: str, read=_registry, disk=disk_protection) -> list[Finding]:
     if read("HKEY_LOCAL_MACHINE", r"SYSTEM\CurrentControlSet\Services\LanmanServer\Parameters", "SMB1") == 1:
         out.append(_finding(area, "Compartir archivos con SMB 1", "smb1", "windows_weak", REVISAR,
                             "Está activa una forma antigua de compartir archivos que aprovechó el virus WannaCry."))
+    current = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+    build, edition = read("HKEY_LOCAL_MACHINE", current, "CurrentBuild"), read("HKEY_LOCAL_MACHINE", current, "EditionID")
+    if str(build).isdigit():
+        out += old_windows(area, int(build), str(edition), date.today())
     board = r"Software\Microsoft\Clipboard"
     if read("HKEY_CURRENT_USER", board, "EnableCloudClipboard") == 1 and read("HKEY_CURRENT_USER", board, "CloudClipboardAutomaticUpload") == 1:
         out.append(_finding(area, "Portapapeles de Windows", "clipboard", "clipboard", REVISAR,

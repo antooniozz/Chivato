@@ -31,7 +31,7 @@ flowchart LR
 | Los filtros se miden con casos inventados | Quitar una falsa alarma puede esconder una clave real. Así se ve en el momento |
 | Lo que se envía a Claude se tapa sin filtros | Aunque Chivato no avise de una clave porque parece de relleno, tampoco la enseña |
 | Los procesos son aparte y se pueden cortar | Solo leen, así que cancelar es inmediato y seguro |
-| Si falla el freno de Git, el guardado sigue | Una herramienta de ayuda no puede impedir trabajar |
+| Si falla el freno de Git, el guardado o la subida siguen | Una herramienta de ayuda no puede impedir trabajar |
 
 ## De qué se protege
 

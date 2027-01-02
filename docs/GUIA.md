@@ -32,7 +32,7 @@ Aquí está el detalle de cada cosa. Si aún no lo has instalado, empieza por el
 | **Sesiones exportadas** | Grabaciones de tráfico (`.har`), cookies, sesiones de Playwright y contraseñas exportadas de navegadores y gestores |
 | **Otros programas** | Contraseñas mal protegidas en DBeaver, FileZilla, WinSCP, Escritorio remoto, mRemoteNG y rclone; claves de GitHub CLI, Google Cloud, NuGet, pip y Composer; sesiones abiertas en Discord, Telegram, Slack, Signal y Steam |
 | **Carteras y cuentas** | Frases de recuperación y archivos de carteras de criptomonedas, códigos de recuperación de cuentas y redes wifi exportadas |
-| **Windows** | Disco sin cifrar, escritorio remoto activado, protecciones apagadas (control de cuentas, SMB 1), portapapeles en la nube, inicio de sesión automático, contraseñas de instalación, carpetas compartidas y servicios abiertos a la red |
+| **Windows** | Versión sin actualizaciones de seguridad (en las ediciones Home y Pro), disco sin cifrar, escritorio remoto activado, protecciones apagadas (control de cuentas, SMB 1), portapapeles en la nube, inicio de sesión automático, contraseñas de instalación, carpetas compartidas y servicios abiertos a la red |
 | **Paquetes y extensiones** | Paquetes de npm y Python (los que pide cada proyecto y los instalados) y extensiones de VS Code, Cursor, Windsurf o Antigravity denunciados como maliciosos. Necesita descargar antes la lista |
 | **Arranques automáticos** | Proyectos que ejecutan un comando solo con abrirlos en VS Code, Claude Code o Gemini, un truco de los gusanos de npm de 2026 |
 | **Ajustes peligrosos** | Git, SSH, npm o curl configurados para no comprobar el servidor o guardar claves sin cifrar |
@@ -207,6 +207,20 @@ Si la clave es inventada, escribe `chivato: permitir` en un comentario de esa l�
 Convive con los controles que ya tenga cada proyecto y no cambia nada dentro de ellos. Tarda unas dos o tres décimas de segundo. Si Chivato falla o lo
 has borrado, el guardado sigue adelante: es una ayuda, y no puede impedirte trabajar.
 
+También mira lo que vas a subir con `git push`, que es la última oportunidad antes de que una clave salga de tu PC. Revisa todos los guardados que aún no
+están en internet, porque una clave que ya quitaste del archivo sigue en los anteriores y se sube con ellos:
+
+```text
+Chivato ha parado esta subida: parece que lleva claves. No se ha subido nada.
+
+  src/config.py, línea 12: Token de acceso, en el guardado 3f2a1bc del 12/01/2027 (ya la quitaste, pero sigue en el historial)
+```
+
+Las claves que ya estaban en internet no la paran: para esas está la búsqueda. Para saltártelo una sola vez, usa `git push --no-verify`. Si un proyecto es
+tan grande que no le da tiempo a mirarlo entero en minuto y medio, lo deja subir y te avisa.
+
+Si activaste el freno con la 0.3.1 o una anterior, solo mira al guardar. En la pantalla verás el botón **Completar**.
+
 ### Clave cebo
 
 Es una clave falsa de Amazon metida en un archivo que parece olvidado. Si alguien la copia y la usa, te llega un correo.
@@ -273,5 +287,5 @@ De Git no revisa los mensajes de los commits ni los repositorios que no estén e
 historial: reescribirlo afecta a todo el equipo, así que te explica cómo se hace. Con las extensiones, los puertos y los ajustes pasa algo parecido. Te
 dice dónde se cambian y a veces te abre esa página de Windows, pero no los toca.
 
-El freno necesita una versión reciente de Git. No cubre el Git de Ubuntu, los archivos de más de 2 MB ni las claves que ya estaban guardadas. La revisión
-semanal no empieza si el portátil va con batería, y si Ubuntu está apagado no lo enciende.
+El freno necesita una versión reciente de Git. No cubre el Git de Ubuntu, los archivos de más de 2 MB, las claves que ya estaban en internet ni lo que se
+sube desde la web de GitHub. La revisión semanal no empieza si el portátil va con batería, y si Ubuntu está apagado no lo enciende.

@@ -83,7 +83,7 @@ Además puedes:
 
 - Mirar si tu correo, tus contraseñas o tus claves salen en filtraciones conocidas, y si una clave sigue activa.
 - Saber si tienes instalado algún paquete de npm o Python, o alguna extensión del editor, denunciado como malicioso.
-- Activar una revisión semanal y un freno que para el `git commit` si lleva una clave.
+- Activar una revisión semanal y un freno que para el `git commit` o el `git push` si llevan una clave.
 - Dejar una clave falsa como cebo. Si alguien la roba y la usa, te llega un correo.
 - Pedirle a Claude una segunda opinión sobre los avisos. No ve ninguna clave.
 

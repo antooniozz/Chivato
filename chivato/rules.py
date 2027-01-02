@@ -369,6 +369,16 @@ GUIDES = {
         "Un programa malicioso lo tendría más fácil para controlar el PC o pasar a otros de tu red.",
         ("Vuelve a activarla, salvo que un programa antiguo la necesite así.", "Reinicia el PC para que el cambio funcione."),
     ),
+    "old_windows": Guide(
+        "Windows sin actualizaciones de seguridad",
+        "Microsoft ya no arregla los fallos de esta versión de Windows.",
+        "Cada fallo nuevo que se descubre se queda abierto para siempre, y los virus los aprovechan.",
+        (
+            "Abre Configuración, Windows Update, y busca actualizaciones. Si te ofrece una versión nueva, instálala.",
+            "Si tienes Windows 10 y el PC no admite Windows 11, mira ahí mismo si puedes apuntarte a las actualizaciones ampliadas (ESU).",
+            "Antes de cambiar de versión, haz una copia de tus archivos.",
+        ),
+    ),
     "clipboard": Guide(
         "Portapapeles compartido con la nube",
         "Windows envía a tu cuenta de Microsoft todo lo que copias, para pegarlo en otros dispositivos.",

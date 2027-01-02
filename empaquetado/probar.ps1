@@ -35,9 +35,14 @@ git init -q; git config user.name Ana; git config user.email ana@example.com
 ('token = "gh' + 'p_aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW11ySowm"') | Out-File -Encoding ascii a.py
 git add a.py; git commit -qm x
 $stopped = $LASTEXITCODE -ne 0
+git commit -qm x --no-verify
+git init -q --bare "$env:RUNNER_TEMP\copia.git"; git remote add origin "$env:RUNNER_TEMP\copia.git"
+git push -q origin HEAD:main
+$kept = $LASTEXITCODE -ne 0
 $ErrorActionPreference = 'Stop'
 Pop-Location
 Assert-That $stopped 'el freno para un guardado con una clave'
+Assert-That $kept 'el freno para una subida con una clave'
 
 Start-Process $menu
 $window = $null
