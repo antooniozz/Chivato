@@ -5,6 +5,8 @@ el segundo si hay novedades y el tercero si solo hay arreglos.
 
 ## [Sin publicar]
 
+## [0.4.0] - 2027-01-02
+
 ### Nuevo
 
 - **El freno también mira al subir:** para el `git push` si alguno de los guardados que van a salir lleva una clave, aunque ya la hayas quitado del
@@ -74,7 +76,8 @@ el segundo si hay novedades y el tercero si solo hay arreglos.
 
 Primera versión publicada, con un instalador que no necesita Python ni permisos de administrador.
 
-[Sin publicar]: https://github.com/antooniozz/Chivato/compare/v0.3.1...develop
+[Sin publicar]: https://github.com/antooniozz/Chivato/compare/v0.4.0...develop
+[0.4.0]: https://github.com/antooniozz/Chivato/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/antooniozz/Chivato/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/antooniozz/Chivato/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/antooniozz/Chivato/compare/v0.1.0...v0.2.0
