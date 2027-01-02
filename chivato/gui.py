@@ -482,8 +482,8 @@ class App(tk.Tk):
         for name, title, text in (
                 ("vigilar", "Revisión semanal", "Los lunes a las 12:00, o cuando vuelvas a encender el PC, busco en los mismos sitios que la "
                                                 "última vez. Va en segundo plano y solo te aviso si hay algo nuevo."),
-                ("freno", "Freno en Git", "Si vas a guardar en Git un archivo con una clave, lo paro y te digo en qué línea está. "
-                                          "Vale para todos tus proyectos de Windows y no cambia nada dentro de ellos.")):
+                ("freno", "Freno en Git", "Si vas a guardar en Git un archivo con una clave, o a subirla a internet, lo paro y te digo en qué "
+                                          "línea está. Vale para todos tus proyectos de Windows y no cambia nada dentro de ellos.")):
             card = self.card(inside, pady=(0, self.px(12)))
             self.label(card, title, 12, bold=True, bg=CARD)
             state = self.label(card, "Mirando si está activado...", 10, MUTED, bg=CARD)
@@ -509,14 +509,19 @@ class App(tk.Tk):
         def show(found) -> None:
             if self.screen != "guards":
                 return
-            for name, on in zip(("vigilar", "freno"), found if len(found) == 2 else (None, None)):
+            old = len(found) == 3 and found[2]  # el freno de una versión anterior, que no mira las subidas
+            for name, on in zip(("vigilar", "freno"), found[:2] if len(found) == 3 else (None, None)):
                 state, button, _ = self.guards[name]
                 self.guards[name][2] = on
                 state.set("●  Activado" if on else "No he podido comprobarlo" if on is None else "Apagado")
                 state.configure(fg=LEVELS[EN_SU_SITIO][2] if on else MUTED)
                 button.configure(text="Quitar" if on else "Activar")
                 button.state(["disabled" if on is None else "!disabled"])
-        self._in_background(lambda: [vigilar.active(), freno.active()], show)
+            if old:
+                self.guards["freno"][2] = False
+                self.guards["freno"][0].set("Activado al guardar, pero no al subir")
+                self.guards["freno"][1].configure(text="Completar")
+        self._in_background(lambda: [vigilar.active(), freno.active(), freno.partial()], show)
 
     def _switch(self, name: str) -> None:
         """Activa o quita una protección, siempre preguntando antes de activarla."""
@@ -530,7 +535,7 @@ class App(tk.Tk):
                                     parent=self)
                 return
             ask = {"vigilar": "Voy a añadir una tarea a Windows que me abra una vez a la semana, sin permisos especiales.",
-                   "freno": "Voy a añadir a la configuración general de Git una línea para que me pregunte antes de cada guardado."}[name]
+                   "freno": "Voy a añadir a la configuración general de Git una línea para que me pregunte antes de cada guardado y de cada subida."}[name]
             if not messagebox.askyesno("Chivato", ask + "\n\nPuedes quitarlo aquí cuando quieras. ¿Lo activo?", default="no", parent=self):
                 return
         try:

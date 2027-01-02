@@ -1,4 +1,4 @@
-# Lo ejecuta Git antes de cada guardado, si el freno está activado.
+# Lo ejecuta Git antes de cada guardado y de cada subida, si el freno está activado.
 import sys
 from pathlib import Path
 

@@ -117,14 +117,114 @@ class Brake(Temp):
         with mock.patch.object(freno, "SCRIPT", self.root / "ya no está.py"):
             freno.install()  # Chivato borrado del PC
         self.assertEqual(0, self.commit().returncode)
-        with mock.patch.object(freno, "staged", side_effect=ValueError(GITHUB)), mock.patch("sys.stderr") as err:
+        with mock.patch.object(freno, "staged", side_effect=ValueError(GITHUB)), mock.patch("sys.argv", ["freno.py"]), \
+                mock.patch("sys.stderr") as err:
             self.assertEqual(0, freno.main())
         self.assertNotIn(GITHUB, str(err.mock_calls))
+
+    # --- antes de subir ---------------------------------------------------
+    def online(self):
+        """Una copia «de internet» en otra carpeta."""
+        self.git("init", "-q", "--bare", str(self.root / "copia.git"))
+        self.git("remote", "add", "origin", str(self.root / "copia.git"))
+
+    def push(self, *args):
+        return self.git("push", "-q", "origin", *(args or ("HEAD:main",)))
+
+    def uploaded(self):
+        return self.git("--git-dir", str(self.root / "copia.git"), "rev-list", "--all", "--count").stdout.strip()
+
+    def test_push_with_old_key_is_stopped(self):
+        self.online()
+        self.put("a.py", "x = 1\n")
+        self.commit()
+        self.assertEqual(0, self.push().returncode)
+        self.put("src/mi año.py", f'b = 1\ntoken = "{GITHUB}"\n')
+        self.commit("--no-verify")
+        self.put("src/mi año.py", "b = 1\n")  # quitarla después no la quita del historial
+        self.commit()
+        done = self.push()
+        self.assertEqual(1, done.returncode)
+        self.assertIn("src/mi año.py, línea 2", done.stderr)
+        self.assertIn(self.git("rev-parse", "--short", "HEAD~1").stdout.strip(), done.stderr)
+        self.assertIn("sigue en el historial", done.stderr)
+        self.assertNotIn(GITHUB[4:12], done.stderr + done.stdout)
+        self.assertEqual("1", self.uploaded())
+        self.assertEqual(1, self.push("HEAD:otra").returncode)  # tampoco por otra rama
+        self.assertEqual(1, self.git("push", "-q", str(self.root / "copia.git"), "HEAD:main").returncode)  # ni por la dirección
+        self.assertEqual(0, self.push("--no-verify", "HEAD:main").returncode)
+
+    def test_push_what_was_already_online(self):
+        self.online()
+        self.put("a.py", f'token = "{GITHUB}"\n')
+        self.put("cert.pfx", "x")
+        self.commit("--no-verify")
+        self.assertIn("cert.pfx", self.push().stderr)  # la primera subida también se mira
+        self.push("--no-verify", "HEAD:main")
+        self.put("a.py", f'token = "{GITHUB}"\nb = 2\n')
+        self.commit()
+        self.assertEqual(0, self.push().returncode)
+        self.put("a.py", f'token = "{GITHUB}"\nb = "{OTHER}"\n')
+        self.commit("--no-verify")
+        found = self.push().stderr
+        self.assertIn("a.py, línea 2", found)
+        self.assertNotIn("línea 1", found)
+
+    def test_push_key_that_came_with_a_merge(self):
+        self.online()
+        self.put("a.py", "x = 1\n")
+        self.commit()
+        self.push()
+        self.git("switch", "-qc", "otra")
+        self.put("b.py", f'token = "{GITHUB}"\n')
+        self.commit("--no-verify")
+        self.git("switch", "-q", "-")
+        self.assertEqual(0, self.git("merge", "-q", "--no-ff", "--no-edit", "otra").returncode)
+        self.assertIn("b.py, línea 1", self.push().stderr)
+
+    def test_push_allowed_and_deleted_branch(self):
+        self.online()
+        self.put("a.py", f'token = "{GITHUB}"\n')
+        self.commit("--no-verify")
+        self.assertEqual(1, self.push().returncode)
+        self.put("a.py", f'token = "{GITHUB}"  # chivato: permitir\n')  # vale también para el guardado anterior
+        self.commit()
+        self.assertEqual(0, self.push().returncode)
+        self.assertEqual(0, self.push("HEAD:otra").returncode)
+        self.assertEqual(0, self.push("--delete", "otra").returncode)
+
+    def test_push_failure_and_huge_project(self):
+        self.online()
+        self.put("a.py", f'token = "{GITHUB}"\n')
+        self.commit("--no-verify")
+        line = "refs/heads/main " + self.git("rev-parse", "HEAD").stdout.strip() + " refs/heads/main " + "0" * 40
+        before = os.getcwd()
+        os.chdir(self.repo)
+        self.addCleanup(os.chdir, before)
+        self.assertEqual(1, len(freno.outgoing("origin", line)[0]))
+        with mock.patch.object(freno, "_MAX_SECONDS", -1):
+            self.assertEqual(([], False), freno.outgoing("origin", line))
+        os.chdir(before)
+        with mock.patch.object(freno, "outgoing", side_effect=ValueError(GITHUB)), mock.patch("sys.argv", ["freno.py", "origin", "x"]), \
+                mock.patch("sys.stdin"), mock.patch("sys.stderr") as err:
+            self.assertEqual(0, freno.main())
+        self.assertNotIn(GITHUB, str(err.mock_calls))
+
+    def test_old_version_of_the_brake_gets_completed(self):
+        self.assertFalse(freno.partial())
+        freno.remove()
+        self.git("config", "--global", freno.NAME + ".command", freno.command(complete=False))  # como la dejaba la 0.3.1
+        self.git("config", "--global", freno.NAME + ".event", "pre-commit")
+        self.assertTrue(freno.active() and freno.partial())
+        self.put("a.py", f'token = "{GITHUB}"\n')
+        self.assertEqual(1, self.commit().returncode)  # sigue funcionando hasta que se complete
+        freno.install()
+        self.assertTrue(freno.active() and not freno.partial())
 
     def test_on_and_off(self):
         self.assertTrue(freno.active())
         freno.install()  # dos veces no lo duplica
-        self.assertEqual(1, (self.root / "gitconfig").read_text("utf-8").count("event"))
+        self.assertEqual(2, (self.root / "gitconfig").read_text("utf-8").count("event"))
         freno.remove()
         self.assertFalse(freno.active())
         self.assertIn("Ana", (self.root / "gitconfig").read_text("utf-8"))
